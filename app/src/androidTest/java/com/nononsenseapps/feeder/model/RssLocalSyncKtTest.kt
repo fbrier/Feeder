@@ -74,6 +74,8 @@ import org.kodein.di.singleton
 import java.net.InetAddress
 import java.net.URL
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertTrue
 
@@ -1262,25 +1264,27 @@ class RssLocalSyncKtTest : DIAware {
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
             val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
-            val reutersId =
+            val topicId =
                 insertFeed(
-                    "reuters",
-                    server.url("/reuters.json").toUrl(),
-                    jsonFeed(
-                        "reuters",
-                        "Fed holds interest rates steady, signals two cuts later this year - Reuters" to sixHoursAgo,
+                    "topic",
+                    server.url("/topic.rss").toUrl(),
+                    googleNewsRss(
+                        "topic",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
                     ),
+                    isJson = false,
                     tag = "news",
                 )
-            val apId =
+            val searchId =
                 insertFeed(
-                    "ap",
-                    server.url("/ap.json").toUrl(),
-                    jsonFeed(
-                        "ap",
-                        "Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year - AP News" to threeHoursAgo,
-                        "Stocks fall as investors weigh inflation data - AP News" to threeHoursAgo,
+                    "search",
+                    server.url("/search.rss").toUrl(),
+                    googleNewsRss(
+                        "search",
+                        Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                        Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
                     ),
+                    isJson = false,
                     tag = "news",
                 )
 
@@ -1295,8 +1299,8 @@ class RssLocalSyncKtTest : DIAware {
 
             assertEquals("The wire story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
             assertEquals("The wire story shows once in its tag", 2, count(ID_UNSET, "news").first())
-            assertEquals("A single feed shows all its items", 1, count(reutersId).first())
-            assertEquals("A single feed shows all its items", 2, count(apId).first())
+            assertEquals("A single feed shows all its items", 1, count(topicId).first())
+            assertEquals("A single feed shows all its items", 2, count(searchId).first())
 
             val drawer = navDrawerUnreadCounts()
             assertEquals("Drawer agrees with all feeds", 2, drawer[ID_ALL_FEEDS to ""])
@@ -1327,18 +1331,31 @@ class RssLocalSyncKtTest : DIAware {
         return (page as PagingSource.LoadResult.Page).data.associate { (it.id to it.tag) to it.unreadCount }
     }
 
-    private fun jsonFeed(
+    /**
+     * A Google News RSS feed: each title ends in " - Source", and each
+     * description is the headline linked to the article, then the source.
+     */
+    private fun googleNewsRss(
         name: String,
-        vararg items: Pair<String, Instant>,
+        vararg items: Triple<String, String, Instant>,
     ): String {
-        val jsonItems =
+        val rssItems =
             items
-                .mapIndexed { index, (title, published) ->
+                .mapIndexed { index, (headline, source, published) ->
+                    val link = "https://news.google.com/rss/articles/$name$index?oc=5"
                     """
-                    {"id": "$index", "url": "https://$name.example/$index", "title": "$title", "content_text": "Text", "date_published": "$published"}
+                    <item>
+                      <title>$headline - $source</title>
+                      <link>$link</link>
+                      <guid isPermaLink="false">$name$index</guid>
+                      <pubDate>${DateTimeFormatter.RFC_1123_DATE_TIME.format(published.atZone(ZoneOffset.UTC))}</pubDate>
+                      <description>&lt;a href="$link" target="_blank"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;$source&lt;/font&gt;</description>
+                      <source url="https://$name.example">$source</source>
+                    </item>
                     """.trimIndent()
-                }.joinToString(",\n")
-        return """{"version": "https://jsonfeed.org/version/1", "title": "$name", "items": [$jsonItems]}"""
+                }.joinToString("\n")
+        return "<rss version=\"2.0\"><channel><title>$name - Google News</title>" +
+            "<link>https://news.google.com</link>\n$rssItems\n</channel></rss>"
     }
 
     private fun fooRss(itemsCount: Int = 1): String {

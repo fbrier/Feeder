@@ -13,7 +13,6 @@ object WireStoryGrouping {
     val WINDOW: Duration = Duration.ofHours(48)
 
     private const val MIN_KEY_WORDS = 4
-    private const val MAX_SOURCE_WORDS = 5
 
     private val whitespace = "\\s+".toRegex()
     private val sourceSeparator = " [-–—] ".toRegex()
@@ -24,25 +23,29 @@ object WireStoryGrouping {
      * Normalizes a headline: lowercase, punctuation removed and a trailing
      * " - Source name" removed. Returns null when the result is too short to be
      * distinctive, so such headlines never group.
+     *
+     * A trailing " - tail" counts as a source name only when the item's own
+     * snippet names it right after the headline, as Google News items do
+     * ("Headline&nbsp;&nbsp;Reuters"). Any other tail, such as a place or a
+     * product, is part of the headline.
      */
-    fun headlineKey(title: String): String? {
+    fun headlineKey(
+        title: String,
+        snippet: String,
+    ): String? {
         val trimmed = title.trim().replace(whitespace, " ")
         val withoutSource =
             sourceSeparator.findAll(trimmed).lastOrNull()?.let { separator ->
-                val head = trimmed.substring(0, separator.range.first)
-                val tail = trimmed.substring(separator.range.last + 1)
-                val tailWords = tail.split(' ').count { it.isNotEmpty() }
-                if (tailWords in 1..MAX_SOURCE_WORDS &&
-                    tail.none { it.isDigit() } &&
-                    normalize(head).wordCount() >= MIN_KEY_WORDS
-                ) {
-                    head
-                } else {
-                    null
+                val head = normalize(trimmed.substring(0, separator.range.first))
+                val tail = normalize(trimmed.substring(separator.range.last + 1))
+                head.takeIf {
+                    head.isNotEmpty() &&
+                        tail.isNotEmpty() &&
+                        " ${normalize(snippet)} ".contains(" $head $tail ")
                 }
-            } ?: trimmed
+            } ?: normalize(trimmed)
 
-        return normalize(withoutSource).takeIf { it.wordCount() >= MIN_KEY_WORDS }
+        return withoutSource.takeIf { it.wordCount() >= MIN_KEY_WORDS }
     }
 
     /**
@@ -54,11 +57,11 @@ object WireStoryGrouping {
         sources: List<GroupingCandidate>,
         targets: List<GroupingCandidate>,
     ): Map<Long, Long> {
-        val targetsByKey = targets.groupBy { headlineKey(it.title) }
+        val targetsByKey = targets.groupBy { headlineKey(it.title, it.snippet) }
         return buildMap {
             for (source in sources) {
                 val pubDate = source.pubDate ?: continue
-                val key = headlineKey(source.title) ?: continue
+                val key = headlineKey(source.title, source.snippet) ?: continue
                 targetsByKey[key]
                     ?.filter { target ->
                         target.feedId != source.feedId &&

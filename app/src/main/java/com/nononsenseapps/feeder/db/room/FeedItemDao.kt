@@ -577,7 +577,7 @@ interface FeedItemDao {
 
     @Query(
         """
-            SELECT id, feed_id, plain_title, pub_date
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date
             FROM feed_items
             WHERE feed_id = :feedId
               AND primary_item_id IS NULL
@@ -592,7 +592,7 @@ interface FeedItemDao {
 
     @Query(
         """
-            SELECT id, feed_id, plain_title, pub_date
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date
             FROM feed_items
             WHERE feed_id IS NOT :feedId
               AND primary_item_id IS NULL
