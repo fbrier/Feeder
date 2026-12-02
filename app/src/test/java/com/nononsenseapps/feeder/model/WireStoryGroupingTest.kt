@@ -60,6 +60,25 @@ class WireStoryGroupingTest {
                     publisher("What to watch this weekend - Hulu", "Our picks for the weekend."),
                 publisher("Recap: Lakers vs Celtics - Game 1", "Boston took the opener.") to
                     publisher("Recap: Lakers vs Celtics - Game 2", "Los Angeles evened the series."),
+                // Publisher feeds whose description repeats the headline
+                publisher("Storm knocks out power to thousands - Ohio", "Storm knocks out power to thousands - Ohio") to
+                    publisher("Storm knocks out power to thousands - Texas", "Storm knocks out power to thousands - Texas"),
+                publisher(
+                    "Tesla recalls vehicles over faulty steering - Model Y",
+                    "Tesla recalls vehicles over faulty steering - Model Y Officials said the fix is a software update.",
+                ) to
+                    publisher(
+                        "Tesla recalls vehicles over faulty steering - Cybertruck",
+                        "Tesla recalls vehicles over faulty steering - Cybertruck Officials said the fix is a software update.",
+                    ),
+                publisher(
+                    "Your morning briefing: what you need to know - Tuesday",
+                    "Your morning briefing: what you need to know - Tuesday",
+                ) to
+                    publisher(
+                        "Your morning briefing: what you need to know - Wednesday",
+                        "Your morning briefing: what you need to know - Wednesday",
+                    ),
                 // Google News items that look alike
                 googleNews("Apple shares rise after Google search deal", "Reuters") to
                     googleNews("Apple shares rise after Microsoft AI deal", "Reuters"),

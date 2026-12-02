@@ -26,8 +26,9 @@ object WireStoryGrouping {
      *
      * A trailing " - tail" counts as a source name only when the item's own
      * snippet names it right after the headline, as Google News items do
-     * ("Headline&nbsp;&nbsp;Reuters"). Any other tail, such as a place or a
-     * product, is part of the headline.
+     * ("Headline&nbsp;&nbsp;Reuters"). A snippet that repeats the title's own
+     * " - tail" is only echoing the headline, so it is no evidence. Any other
+     * tail, such as a place or a product, is part of the headline.
      */
     fun headlineKey(
         title: String,
@@ -37,10 +38,13 @@ object WireStoryGrouping {
         val withoutSource =
             sourceSeparator.findAll(trimmed).lastOrNull()?.let { separator ->
                 val head = normalize(trimmed.substring(0, separator.range.first))
-                val tail = normalize(trimmed.substring(separator.range.last + 1))
+                val rawTail = trimmed.substring(separator.range.last + 1)
+                val tail = normalize(rawTail)
+                val echoesTitle = Regex(sourceSeparator.pattern + Regex.escape(rawTail)).containsMatchIn(snippet.replace(whitespace, " "))
                 head.takeIf {
                     head.isNotEmpty() &&
                         tail.isNotEmpty() &&
+                        !echoesTitle &&
                         " ${normalize(snippet)} ".contains(" $head $tail ")
                 }
             } ?: normalize(trimmed)
