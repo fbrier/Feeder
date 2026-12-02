@@ -1,0 +1,42 @@
+# Architecture
+
+Feeder's own `AGENTS.md` is the authority on the existing structure (layers, packages, DI, navigation, logging). This file records the commands the factory uses and what this release adds.
+
+## Stack
+- Kotlin, Jetpack Compose, Room (SQLite), Kodein DI, WorkManager, Gradle with the wrapper. JVM unit tests under `app/src/test`, instrumented tests under `app/src/androidTest`.
+- Kept as is: it's the existing codebase. No new frameworks.
+- Builds need JDK 17 or newer (CI uses 25) and the Android SDK (`ANDROID_HOME`).
+
+## How it runs
+- Install: nothing separate. Gradle downloads dependencies on the first build.
+- Develop and start: `./gradlew installFdroidDebug` installs the debug build (`com.nononsenseapps.feeder.debug`) on the connected phone or emulator.
+- Health: no server. The app is up when it opens on the device.
+- Test everything: `./gradlew ktlintCheck testFdroidDebug compileFdroidDebugAndroidTestKotlin`. CI runs these same tasks on every pull request (`.github/workflows/ci_build.yml`).
+- The bet's command: `scripts/stats.sh`
+
+## Shape
+- UI (Compose) -> ViewModels -> `Repository` -> Stores -> Room database `rssDatabase` and network clients, as in Feeder's `AGENTS.md`.
+- Feed sync (`model/RssLocalSync.kt`) parses each feed and writes feed items. It already skips a repeated link within one feed (`duplicateStoryExists`).
+- The existing blocklist hides items whose title, summary or link matches a glob pattern, and sets `block_time` on them.
+
+## This release adds
+- **Wire-story grouping (Phase 1):** after items are written during sync, a pure Kotlin function normalizes each headline (lowercase, no punctuation, trailing " - Source name" removed) and links an item to an earlier item from a different feed with the same normalized headline published within 48 hours. Feed items gain a nullable reference to their group's primary item. Lists show only primary items, with a count of the duplicates. Marking the primary read marks its duplicates read. Nothing is deleted.
+- **Daily counters (Phase 1):** a small table of per-day counts (opened, collapsed, hidden, incoming), updated by the Repository when an article is opened, grouped, hidden or synced.
+- **`scripts/stats.sh` (Phase 1):** copies the debug build's database (with its WAL files) from the phone with `adb exec-out run-as com.nononsenseapps.feeder.debug`, into a temporary folder, and queries the counters with `sqlite3` (both ship with the Android SDK's platform-tools). It prints `date opened collapsed hidden incoming` for 14 days and a total line.
+- **Ignored sources (Phase 2):** a table of ignored site hosts. An item's source host is the publisher URL a Google News item names, otherwise its link's host. Ignored items are hidden in list queries, the same way blocklisted ones are.
+- **Filter profiles (Phase 3):** a table of named profiles (topics as feed tags, hidden keywords, time window in days, hide read, sort order, an is-default flag). The feed list query takes the active profile's filters.
+- **Ad stripping (Phase 4):** a pass over the article HTML before it's rendered that removes ad elements, ad iframes and sponsored boxes by a bundled list of selectors. No network access.
+
+## Data
+- Feeds have feed items. A feed item may point at its group's primary item. Daily counters, ignored sources and profiles stand alone. Feed tags are the topics.
+- Every schema change bumps the Room version (40 today) and adds a migration and a migration test.
+
+## Boundaries
+- No secrets or API keys: the optional OpenAI feature stays opt-in and untouched.
+- Network only for fetching feeds and articles. If a feed is down, the others still sync.
+- The repository is a fork: pull requests target `fbrier/Feeder` `master`, never `spacecowboy/Feeder`.
+
+## Decisions deferred
+- The duplicate rule beyond exact normalized headlines, such as fuzzy matching. Settle with a week of real groups after Phase 1.
+- Whether Feeder already stores the Google News publisher per item. Settle at the start of Phase 2.
+- Running instrumented tests on an emulator in CI. Settle after timing it.

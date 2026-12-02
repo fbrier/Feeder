@@ -187,3 +187,19 @@ companion object {
 - Do **not** skip database migrations. See the hard rule above.
 - Do **not** add network calls or remote dependencies to core functionality — Feeder is designed to work fully offline.
 - Do **not** make the Play flavor meaningfully different from the free flavor beyond what already exists.
+
+---
+
+## This fork's release (Feeder News)
+
+This fork adds wire-story grouping, one-tap ignored sources, named filter profiles and ad stripping to Feeder.
+
+- What we're building and why: `PRD.md`
+- What's in and out of scope: `direction.md`
+- Commands, and what this release adds to the structure: `architecture.md`
+- Conventions every change follows: `engineering.md`
+
+Quick commands:
+- `./gradlew installFdroidDebug` installs the debug build on the connected device.
+- `./gradlew ktlintCheck testFdroidDebug compileFdroidDebugAndroidTestKotlin` must pass before any pull request.
+- Pull requests target `fbrier/Feeder` `master`, never `spacecowboy/Feeder`.
