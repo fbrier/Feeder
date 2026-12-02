@@ -312,7 +312,8 @@ jobs:
   #     run: ./deploy_playstore_fast.sh --dry-run
 
   deploy:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    # Only upstream has the Play credentials; forks skip deploying
+    if: github.repository == 'spacecowboy/feeder' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     # See Environment settings for Deployment protection rules
     environment:
       name: play
@@ -362,7 +363,8 @@ jobs:
         run: curl -X GET "$HC_PING_URL"
 
   deploy_beta:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # Only upstream has the Play credentials; forks skip deploying
+    if: github.repository == 'spacecowboy/feeder' && github.event_name == 'push' && github.ref == 'refs/heads/master'
     # See Environment settings for Deployment protection rules
     environment:
       name: play-beta
