@@ -1,5 +1,6 @@
 package com.nononsenseapps.feeder.model
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.paging.PagingSource
@@ -118,6 +119,7 @@ class RssLocalSyncKtTest : DIAware {
                 )
             }
         bind<ApplicationCoroutineScope>() with singleton { ApplicationCoroutineScope() }
+        bind<Application>() with singleton { getApplicationContext<FeederApplication>() }
         bind<Repository>() with singleton { Repository(di) }
         bind<FilePathProvider>() with
             singleton {
