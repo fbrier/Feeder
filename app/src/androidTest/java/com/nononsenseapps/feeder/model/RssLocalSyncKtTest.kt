@@ -10,6 +10,7 @@ import com.nononsenseapps.feeder.FeederApplication
 import com.nononsenseapps.feeder.archmodel.FeedItemStore
 import com.nononsenseapps.feeder.archmodel.FeedStore
 import com.nononsenseapps.feeder.archmodel.FontStore
+import com.nononsenseapps.feeder.archmodel.PrefsFeedListFilter
 import com.nononsenseapps.feeder.archmodel.Repository
 import com.nononsenseapps.feeder.archmodel.SessionStore
 import com.nononsenseapps.feeder.archmodel.SettingsStore
@@ -22,6 +23,7 @@ import com.nononsenseapps.feeder.db.room.Feed
 import com.nononsenseapps.feeder.db.room.FeedDao
 import com.nononsenseapps.feeder.db.room.FeedItem
 import com.nononsenseapps.feeder.db.room.FeedItemDao
+import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_UNSET
 import com.nononsenseapps.feeder.db.room.ReadStatusSyncedDao
 import com.nononsenseapps.feeder.db.room.RemoteReadMark
@@ -44,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -128,6 +131,7 @@ class RssLocalSyncKtTest : DIAware {
 
     private val rssLocalSync: RssLocalSync by instance()
     private val settingsStore: SettingsStore by instance()
+    private val feedItemStore: FeedItemStore by instance()
     private val filePaths: FilePathProvider by instance()
 
     @After
@@ -1250,6 +1254,68 @@ class RssLocalSyncKtTest : DIAware {
                     .size,
             )
         }
+
+    @Test
+    fun wireDuplicatesAcrossFeedsShowOnceWithCount(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val reutersUrl = server.url("/reuters.json").toUrl()
+            val reutersId =
+                insertFeed(
+                    "reuters",
+                    reutersUrl,
+                    jsonFeed(
+                        "reuters",
+                        "Fed holds interest rates steady, signals two cuts later this year - Reuters" to sixHoursAgo,
+                    ),
+                )
+            val apUrl = server.url("/ap.json").toUrl()
+            val apId =
+                insertFeed(
+                    "ap",
+                    apUrl,
+                    jsonFeed(
+                        "ap",
+                        "Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year - AP News" to threeHoursAgo,
+                        "Stocks fall as investors weigh inflation data - AP News" to threeHoursAgo,
+                    ),
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            fun count(feedId: Long) = feedItemStore.getFeedItemCountRaw(feedId, "", Instant.EPOCH, filter, "")
+
+            assertEquals("The wire story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
+            assertEquals("A single feed shows all its items", 1, count(reutersId).first())
+            assertEquals("A single feed shows all its items", 2, count(apId).first())
+
+            val withDuplicates =
+                testDb.db
+                    .feedItemDao()
+                    .widgetPreviewsAllFeeds()
+                    .first()
+                    .filter { it.duplicateCount > 0 }
+            assertEquals(1, withDuplicates.size)
+            assertEquals(1, withDuplicates.single().duplicateCount)
+            assertTrue(withDuplicates.single().plainTitle.startsWith("Fed"))
+        }
+
+    private fun jsonFeed(
+        name: String,
+        vararg items: Pair<String, Instant>,
+    ): String {
+        val jsonItems =
+            items
+                .mapIndexed { index, (title, published) ->
+                    """
+                    {"id": "$index", "url": "https://$name.example/$index", "title": "$title", "content_text": "Text", "date_published": "$published"}
+                    """.trimIndent()
+                }.joinToString(",\n")
+        return """{"version": "https://jsonfeed.org/version/1", "title": "$name", "items": [$jsonItems]}"""
+    }
 
     private fun fooRss(itemsCount: Int = 1): String {
         val items =

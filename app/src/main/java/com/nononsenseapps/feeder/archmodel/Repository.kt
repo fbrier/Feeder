@@ -254,6 +254,8 @@ class Repository(
         feedItemStore.setBlockStatusForNewInFeed(feedId, blockTime)
     }
 
+    suspend fun linkWireDuplicatesInFeed(feedId: Long): Int = feedItemStore.linkWireDuplicatesInFeed(feedId)
+
     val currentSorting: StateFlow<SortingOptions> = settingsStore.currentSorting
 
     fun setCurrentSorting(value: SortingOptions) = settingsStore.setCurrentSorting(value)

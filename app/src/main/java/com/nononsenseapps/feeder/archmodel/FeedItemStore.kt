@@ -22,8 +22,10 @@ import com.nononsenseapps.feeder.db.room.ID_UNSET
 import com.nononsenseapps.feeder.db.room.upsertFeedItems
 import com.nononsenseapps.feeder.model.PREVIEW_COLUMNS
 import com.nononsenseapps.feeder.model.PreviewItem
+import com.nononsenseapps.feeder.model.WireStoryGrouping
 import com.nononsenseapps.feeder.ui.compose.feed.FeedListItem
 import com.nononsenseapps.feeder.ui.compose.feedarticle.FeedListFilter
+import com.nononsenseapps.feeder.util.logDebug
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,6 +34,7 @@ import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
 import java.net.URL
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,6 +56,32 @@ class FeedItemStore(
         blockTime: Instant,
     ) {
         blocklistDao.setItemBlockStatusForNewInFeed(feedId, blockTime, settingsStore.applyBlocklistToSummaries.value, settingsStore.applyBlocklistToLinks.value)
+    }
+
+    /**
+     * Links this feed's recent items to the same wire story already stored from
+     * other feeds. Looks back a week so items stored before an upgrade, or
+     * ungrouped when cleanup deleted their primary, are grouped again.
+     *
+     * Returns the number of items linked.
+     */
+    suspend fun linkWireDuplicatesInFeed(
+        feedId: Long,
+        now: Instant = Instant.now(),
+    ): Int {
+        val sourcesSince = now.minus(WIRE_GROUPING_LOOKBACK)
+        val sources = dao.loadWireGroupingSources(feedId = feedId, since = sourcesSince)
+        if (sources.isEmpty()) {
+            return 0
+        }
+        val targets =
+            dao.loadWireGroupingTargets(
+                feedId = feedId,
+                since = sourcesSince.minus(WireStoryGrouping.WINDOW),
+            )
+        val linked = dao.setPrimaryItemIds(WireStoryGrouping.findPrimaries(sources = sources, targets = targets))
+        logDebug(LOG_TAG, "Linked $linked wire duplicates in feed $feedId")
+        return linked
     }
 
     fun getFeedItemCountRaw(
@@ -139,6 +168,30 @@ class FeedItemStore(
 
         // Always blocklist
         append("block_time is null\n")
+        // Wire-story duplicates are hidden where their primary is listed.
+        // A single feed never holds its own cross-feed duplicate, and search
+        // and saved articles show every copy.
+        when {
+            search.isNotEmpty() || onlySavedArticles || feedId > ID_UNSET -> {}
+            tag.isNotEmpty() ->
+                append(
+                    """
+                    AND NOT EXISTS (
+                        SELECT 1 FROM feed_items p JOIN feeds pf ON p.feed_id = pf.id
+                        WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND pf.tag IS ?
+                    )
+                    """.trimIndent() + "\n",
+                ).also { args.add(tag) }
+            else ->
+                append(
+                    """
+                    AND NOT EXISTS (
+                        SELECT 1 FROM feed_items p
+                        WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL
+                    )
+                    """.trimIndent() + "\n",
+                )
+        }
         // List filter
         if (!onlySavedArticles) {
             append("AND (\n")
@@ -366,6 +419,10 @@ class FeedItemStore(
     suspend fun getArticle(id: Long): FeedItemWithFeed? = dao.getFeedItem(id)
 }
 
+private const val LOG_TAG = "FEEDER_WIRE_GROUP"
+
+private val WIRE_GROUPING_LOOKBACK: Duration = Duration.ofDays(7)
+
 private fun PreviewItem.toFeedListItem(context: Context) =
     FeedListItem(
         id = id,
@@ -381,6 +438,7 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         rawPubDate = pubDate,
         primarySortTime = primarySortTime,
         wordCount = bestWordCount,
+        duplicateCount = duplicateCount,
     )
 
 internal fun ZonedDateTime?.formatForFeed(

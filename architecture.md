@@ -20,7 +20,7 @@ Feeder's own `AGENTS.md` is the authority on the existing structure (layers, pac
 - The existing blocklist hides items whose title, summary or link matches a glob pattern, and sets `block_time` on them.
 
 ## This release adds
-- **Wire-story grouping (Phase 1):** after items are written during sync, a pure Kotlin function normalizes each headline (lowercase, no punctuation, trailing " - Source name" removed) and links an item to an earlier item from a different feed with the same normalized headline published within 48 hours. Feed items gain a nullable reference to their group's primary item. Lists show only primary items, with a count of the duplicates. Marking the primary read marks its duplicates read. Nothing is deleted.
+- **Wire-story grouping (Phase 1):** after items are written during sync, a pure Kotlin function normalizes each headline (lowercase, no punctuation, trailing " - Source name" removed) and links an item to an earlier item from a different feed with the same normalized headline published within 48 hours. Feed items gain a nullable reference to their group's primary item (`primary_item_id`, set to null if the primary is deleted). The all-feeds and tag lists hide a duplicate whose primary they also show, and show the primary with a count of its duplicates ("+N sources"). Single-feed, saved and search lists show every copy. Marking the primary read marks its duplicates read. Nothing is deleted.
 - **Daily counters (Phase 1):** a small table of per-day counts (opened, collapsed, hidden, incoming), updated by the Repository when an article is opened, grouped, hidden or synced.
 - **`scripts/stats.sh` (Phase 1):** copies the debug build's database (with its WAL files) from the phone with `adb exec-out run-as com.nononsenseapps.feeder.debug`, into a temporary folder, and queries the counters with `sqlite3` (both ship with the Android SDK's platform-tools). It prints `date opened collapsed hidden incoming` for 14 days and a total line.
 - **Ignored sources (Phase 2):** a table of ignored site hosts. An item's source host is the publisher URL a Google News item names, otherwise its link's host. Ignored items are hidden in list queries, the same way blocklisted ones are.
@@ -29,7 +29,7 @@ Feeder's own `AGENTS.md` is the authority on the existing structure (layers, pac
 
 ## Data
 - Feeds have feed items. A feed item may point at its group's primary item. Daily counters, ignored sources and profiles stand alone. Feed tags are the topics.
-- Every schema change bumps the Room version (40 today) and adds a migration and a migration test.
+- Every schema change bumps the Room version (42 as of wire-story grouping) and adds a migration and a migration test.
 
 ## Boundaries
 - No secrets or API keys: the optional OpenAI feature stays opt-in and untouched.

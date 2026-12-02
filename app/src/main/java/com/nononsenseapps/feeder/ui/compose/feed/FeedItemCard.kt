@@ -251,6 +251,20 @@ fun RowScope.FeedItemText(
                                     .weight(1f),
                         )
                     }
+                    if (item.duplicateCount > 0) {
+                        val moreSourcesText =
+                            pluralStringResource(id = R.plurals.n_more_sources, count = item.duplicateCount)
+                                .format(item.duplicateCount)
+                        WithBidiDeterminedLayoutDirection(paragraph = moreSourcesText) {
+                            Text(
+                                text = moreSourcesText,
+                                style = FeedListItemFeedTitleStyle(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier,
+                            )
+                        }
+                    }
                     WithBidiDeterminedLayoutDirection(paragraph = item.pubDate) {
                         Text(
                             text = item.pubDate,
@@ -448,6 +462,50 @@ private fun Preview() {
             showOnlyTitle = false,
             showReadingTime = true,
         )
+    }
+}
+
+@Composable
+@PreviewThemes
+private fun PreviewWithMoreSources() {
+    PreviewTheme {
+        Box(
+            modifier = Modifier.width((360 - 2 * 16).dp),
+        ) {
+            FeedItemCard(
+                item =
+                    FeedListItem(
+                        title = "Central bank holds interest rates steady as inflation cools",
+                        snippet = "The decision was widely expected by markets.",
+                        feedTitle = "Google News - Business and a very long feed title",
+                        pubDate = "Jun 9, 2021",
+                        unread = true,
+                        image = null,
+                        link = null,
+                        id = ID_UNSET,
+                        bookmarked = false,
+                        feedImageUrl = null,
+                        primarySortTime = Instant.EPOCH,
+                        rawPubDate = null,
+                        wordCount = 420,
+                        duplicateCount = 2,
+                    ),
+                showThumbnail = false,
+                onOpenFeedItemInReader = {},
+                onOpenFeedItemInCustomTab = {},
+                onOpenFeedItemInBrowser = {},
+                onMarkAboveAsRead = {},
+                onMarkBelowAsRead = {},
+                onShareItem = {},
+                onToggleBookmark = {},
+                dropDownMenuExpanded = false,
+                onDismissDropdown = {},
+                bookmarkIndicator = true,
+                maxLines = 2,
+                showOnlyTitle = false,
+                showReadingTime = false,
+            )
+        }
     }
 }
 

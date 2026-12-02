@@ -289,6 +289,8 @@
   <string name="few_words">%1$s words</string>
   <string name="many_words">%1$s words</string>
   <string name="other_words">%1$s words</string>
+  <string name="one_more_source">+%1$s source</string>
+  <string name="other_more_sources">+%1$s sources</string>
   <string name="zero_minutes">%1$s minutes</string>
   <string name="one_minute">%1$s minute</string>
   <string name="two_minutes">%1$s minutes</string>

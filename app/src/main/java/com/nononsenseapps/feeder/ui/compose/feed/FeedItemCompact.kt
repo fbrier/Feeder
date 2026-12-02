@@ -174,6 +174,7 @@ data class FeedListItem(
     val primarySortTime: Instant,
     val rawPubDate: ZonedDateTime?,
     val wordCount: Int,
+    val duplicateCount: Int = 0,
 ) {
     val cursor: FeedItemCursor
         get() =
