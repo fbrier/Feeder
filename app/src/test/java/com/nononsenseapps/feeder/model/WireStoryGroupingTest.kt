@@ -155,6 +155,13 @@ class WireStoryGroupingTest {
         assertEquals(emptyMap(), findPrimaries(listOf(source), listOf(primary)))
     }
 
+    @Test
+    fun headlinesWithoutKeyNeverLink() {
+        val primary = candidate(id = 1, feedId = 1, title = "Weather warning issued")
+        val source = candidate(id = 2, feedId = 2, title = "Man arrested - CNN")
+        assertEquals(emptyMap(), findPrimaries(listOf(source), listOf(primary)))
+    }
+
     private fun candidate(
         id: Long,
         feedId: Long,

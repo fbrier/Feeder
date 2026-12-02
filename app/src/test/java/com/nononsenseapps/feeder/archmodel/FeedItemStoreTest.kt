@@ -3,11 +3,13 @@ package com.nononsenseapps.feeder.archmodel
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
+import com.nononsenseapps.feeder.db.room.GroupingCandidate
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -20,6 +22,8 @@ import org.kodein.di.bind
 import org.kodein.di.instance
 import org.kodein.di.singleton
 import java.net.URL
+import java.time.Instant
+import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -30,8 +34,12 @@ class FeedItemStoreTest : DIAware {
     @MockK
     private lateinit var dao: FeedItemDao
 
+    @MockK
+    private lateinit var settingsStore: SettingsStore
+
     override val di by DI.lazy {
         bind<FeedItemDao>() with instance(dao)
+        bind<SettingsStore>() with instance(settingsStore)
         bind<FeedItemStore>() with singleton { FeedItemStore(di) }
     }
 
@@ -254,5 +262,38 @@ class FeedItemStoreTest : DIAware {
         }
 
         coVerify { dao.deleteFeedItems(listOf(3L, 5L)) }
+    }
+
+    @Test
+    fun linkWireDuplicatesInFeedLinksSameStoryFromOtherFeed() {
+        every { settingsStore.groupWireStories } returns MutableStateFlow(true)
+        val published = ZonedDateTime.parse("2026-11-30T12:00:00Z")
+        coEvery { dao.loadWireGroupingSources(2L, any()) } returns
+            listOf(GroupingCandidate(id = 5L, feedId = 2L, title = "$WIRE_TITLE - AP News", pubDate = published))
+        coEvery { dao.loadWireGroupingTargets(2L, any()) } returns
+            listOf(GroupingCandidate(id = 3L, feedId = 1L, title = "$WIRE_TITLE - Reuters", pubDate = published))
+        coEvery { dao.setPrimaryItemIds(any()) } returns 1
+
+        val linked = runBlocking { store.linkWireDuplicatesInFeed(2L, Instant.parse("2026-12-01T12:00:00Z")) }
+
+        assertEquals(1, linked)
+        coVerify { dao.setPrimaryItemIds(mapOf(5L to 3L)) }
+    }
+
+    @Test
+    fun linkWireDuplicatesInFeedDoesNothingWhenGroupingIsOff() {
+        every { settingsStore.groupWireStories } returns MutableStateFlow(false)
+
+        val linked = runBlocking { store.linkWireDuplicatesInFeed(2L) }
+
+        assertEquals(0, linked)
+        coVerify(exactly = 0) {
+            dao.loadWireGroupingSources(any(), any())
+            dao.setPrimaryItemIds(any())
+        }
+    }
+
+    companion object {
+        private const val WIRE_TITLE = "Fed holds interest rates steady, signals two cuts later this year"
     }
 }

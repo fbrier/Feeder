@@ -14,6 +14,8 @@ import com.nononsenseapps.feeder.db.COL_CUSTOM_TITLE
 import com.nononsenseapps.feeder.db.COL_ID
 import com.nononsenseapps.feeder.db.COL_TAG
 import com.nononsenseapps.feeder.db.COL_TITLE
+import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS
+import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_TAG
 import com.nononsenseapps.feeder.model.FeedUnreadCount
 import kotlinx.coroutines.flow.Flow
 import java.net.URL
@@ -136,8 +138,10 @@ interface FeedDao {
             -- wrap in select so we can collate in order
             select * from (
                 -- all items
-                select $ID_ALL_FEEDS as id, '' as display_title, '' as tag, '' as image_url, sum(unread) as unread_count, 0 as expanded, 0 as sort_section, 0 as sort_tag_or_feed
+                select $ID_ALL_FEEDS as id, '' as display_title, '' as tag, '' as image_url, sum(feeds_with_items_for_nav_drawer.unread) as unread_count, 0 as expanded, 0 as sort_section, 0 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
+                left join feed_items on feed_items.id = item_id
+                where $NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS
                 -- starred
                 union
                 select $ID_SAVED_ARTICLES as id, '' as display_title, '' as tag, '' as image_url, sum(bookmarked) as unread_count, 0 as expanded, 1 as sort_section, 0 as sort_tag_or_feed
@@ -145,9 +149,10 @@ interface FeedDao {
                 where bookmarked
                 -- tags
                 union
-                select $ID_UNSET as id, tag as display_title, tag, '' as image_url, sum(unread) as unread_count, tag in (:expandedTags) as expanded, 2 as sort_section, 0 as sort_tag_or_feed
+                select $ID_UNSET as id, tag as display_title, tag, '' as image_url, sum(feeds_with_items_for_nav_drawer.unread) as unread_count, tag in (:expandedTags) as expanded, 2 as sort_section, 0 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where tag is not ''
+                left join feed_items on feed_items.id = item_id
+                where tag is not '' and $NOT_HIDDEN_BY_PRIMARY_IN_TAG
                 group by tag
                 -- feeds
                 union

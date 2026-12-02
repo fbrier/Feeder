@@ -99,6 +99,28 @@ class RepositoryTest : DIAware {
     }
 
     @Test
+    fun turningOffWireStoryGroupingUngroupsStories() {
+        runBlocking {
+            repository.setGroupWireStories(false)
+        }
+
+        coVerify {
+            settingsStore.setGroupWireStories(false)
+            feedItemStore.clearWireStoryGroups()
+        }
+    }
+
+    @Test
+    fun turningOnWireStoryGroupingKeepsGroups() {
+        runBlocking {
+            repository.setGroupWireStories(true)
+        }
+
+        coVerify { settingsStore.setGroupWireStories(true) }
+        coVerify(exactly = 0) { feedItemStore.clearWireStoryGroups() }
+    }
+
+    @Test
     fun initialStartWillAddFeederNews() {
         every { settingsStore.addedFeederNews } returns MutableStateFlow(false)
 

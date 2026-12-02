@@ -625,6 +625,9 @@ interface FeedItemDao {
         primaryId: Long,
     ): Int
 
+    @Query("UPDATE feed_items SET primary_item_id = NULL WHERE primary_item_id IS NOT NULL")
+    suspend fun clearPrimaryItemIds()
+
     @Transaction
     suspend fun setPrimaryItemIds(links: Map<Long, Long>): Int = links.entries.sumOf { (id, primaryId) -> setPrimaryItemId(id = id, primaryId = primaryId) }
 
@@ -634,6 +637,15 @@ interface FeedItemDao {
             "primary_sort_time DESC, pub_date DESC, feed_items.id DESC"
         const val FEED_ITEM_LIST_SORT_ORDER_ASC =
             "primary_sort_time ASC, pub_date ASC, feed_items.id ASC"
+
+        // A wire-story duplicate is hidden from a list that also shows its primary.
+        // Both correlate on the outer query's feed_items row.
+        const val NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS =
+            "NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL)"
+        const val NOT_HIDDEN_BY_PRIMARY_IN_TAG =
+            "NOT EXISTS (SELECT 1 FROM feed_items p JOIN feeds pf ON p.feed_id = pf.id " +
+                "JOIN feeds f ON f.id = feed_items.feed_id " +
+                "WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND pf.tag IS f.tag)"
     }
 }
 

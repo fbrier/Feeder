@@ -2,6 +2,7 @@ package com.nononsenseapps.feeder.model
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.paging.PagingSource
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
@@ -154,13 +155,14 @@ class RssLocalSyncKtTest : DIAware {
         skipDuplicates: Boolean = false,
         blockRules: String = "",
         allowRules: String = "",
+        tag: String = "",
     ): Long {
         val id =
             testDb.db.feedDao().insertFeed(
                 Feed(
                     title = title,
                     url = url,
-                    tag = "",
+                    tag = tag,
                     alternateId = useAlternateId,
                     skipDuplicates = skipDuplicates,
                     blockRules = blockRules,
@@ -1260,48 +1262,70 @@ class RssLocalSyncKtTest : DIAware {
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
             val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
-            val reutersUrl = server.url("/reuters.json").toUrl()
             val reutersId =
                 insertFeed(
                     "reuters",
-                    reutersUrl,
+                    server.url("/reuters.json").toUrl(),
                     jsonFeed(
                         "reuters",
                         "Fed holds interest rates steady, signals two cuts later this year - Reuters" to sixHoursAgo,
                     ),
+                    tag = "news",
                 )
-            val apUrl = server.url("/ap.json").toUrl()
             val apId =
                 insertFeed(
                     "ap",
-                    apUrl,
+                    server.url("/ap.json").toUrl(),
                     jsonFeed(
                         "ap",
                         "Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year - AP News" to threeHoursAgo,
                         "Stocks fall as investors weigh inflation data - AP News" to threeHoursAgo,
                     ),
+                    tag = "news",
                 )
 
             rssLocalSync.syncFeeds()
 
             val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
 
-            fun count(feedId: Long) = feedItemStore.getFeedItemCountRaw(feedId, "", Instant.EPOCH, filter, "")
+            fun count(
+                feedId: Long,
+                tag: String = "",
+            ) = feedItemStore.getFeedItemCountRaw(feedId, tag, Instant.EPOCH, filter, "")
 
             assertEquals("The wire story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
+            assertEquals("The wire story shows once in its tag", 2, count(ID_UNSET, "news").first())
             assertEquals("A single feed shows all its items", 1, count(reutersId).first())
             assertEquals("A single feed shows all its items", 2, count(apId).first())
 
+            val drawer = navDrawerUnreadCounts()
+            assertEquals("Drawer agrees with all feeds", 2, drawer[ID_ALL_FEEDS to ""])
+            assertEquals("Drawer agrees with the tag", 2, drawer[ID_UNSET to "news"])
+
             val withDuplicates =
-                testDb.db
-                    .feedItemDao()
-                    .widgetPreviewsAllFeeds()
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
                     .first()
                     .filter { it.duplicateCount > 0 }
             assertEquals(1, withDuplicates.size)
             assertEquals(1, withDuplicates.single().duplicateCount)
-            assertTrue(withDuplicates.single().plainTitle.startsWith("Fed"))
+            assertTrue(withDuplicates.single().title.startsWith("Fed"))
+
+            val repository: Repository by instance()
+            repository.setGroupWireStories(false)
+
+            assertEquals("Ungrouping shows every copy", 3, count(ID_ALL_FEEDS).first())
+            assertEquals("Ungrouping shows every copy", 3, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
         }
+
+    private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
+        val page =
+            testDb.db
+                .feedDao()
+                .getPagedNavDrawerItems(emptySet())
+                .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
+        return (page as PagingSource.LoadResult.Page).data.associate { (it.id to it.tag) to it.unreadCount }
+    }
 
     private fun jsonFeed(
         name: String,

@@ -15,6 +15,8 @@ import com.nononsenseapps.feeder.db.room.FeedItemCursor
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.FEED_ITEM_LIST_SORT_ORDER_ASC
 import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.FEED_ITEM_LIST_SORT_ORDER_DESC
+import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS
+import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_TAG
 import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
@@ -69,6 +71,9 @@ class FeedItemStore(
         feedId: Long,
         now: Instant = Instant.now(),
     ): Int {
+        if (!settingsStore.groupWireStories.value) {
+            return 0
+        }
         val sourcesSince = now.minus(WIRE_GROUPING_LOOKBACK)
         val sources = dao.loadWireGroupingSources(feedId = feedId, since = sourcesSince)
         if (sources.isEmpty()) {
@@ -82,6 +87,10 @@ class FeedItemStore(
         val linked = dao.setPrimaryItemIds(WireStoryGrouping.findPrimaries(sources = sources, targets = targets))
         logDebug(LOG_TAG, "Linked $linked wire duplicates in feed $feedId")
         return linked
+    }
+
+    suspend fun clearWireStoryGroups() {
+        dao.clearPrimaryItemIds()
     }
 
     fun getFeedItemCountRaw(
@@ -173,24 +182,8 @@ class FeedItemStore(
         // and saved articles show every copy.
         when {
             search.isNotEmpty() || onlySavedArticles || feedId > ID_UNSET -> {}
-            tag.isNotEmpty() ->
-                append(
-                    """
-                    AND NOT EXISTS (
-                        SELECT 1 FROM feed_items p JOIN feeds pf ON p.feed_id = pf.id
-                        WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND pf.tag IS ?
-                    )
-                    """.trimIndent() + "\n",
-                ).also { args.add(tag) }
-            else ->
-                append(
-                    """
-                    AND NOT EXISTS (
-                        SELECT 1 FROM feed_items p
-                        WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL
-                    )
-                    """.trimIndent() + "\n",
-                )
+            tag.isNotEmpty() -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_TAG\n")
+            else -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS\n")
         }
         // List filter
         if (!onlySavedArticles) {

@@ -136,6 +136,11 @@ class SettingsViewModel(
             repository.setApplyBlocklistToLinks(value)
         }
 
+    fun setGroupWireStories(value: Boolean) =
+        applicationCoroutineScope.launch {
+            repository.setGroupWireStories(value)
+        }
+
     fun toggleNotifications(
         feedId: Long,
         value: Boolean,
@@ -324,6 +329,7 @@ class SettingsViewModel(
                 repository.useInAppAudioPlayer,
                 repository.forceSingleColumn,
                 repository.applyBlocklistToLinks,
+                repository.groupWireStories,
             ) { params: Array<Any> ->
                 @Suppress("UNCHECKED_CAST")
                 SettingsViewState(
@@ -377,6 +383,7 @@ class SettingsViewModel(
                     useInAppAudioPlayer = params[40] as Boolean,
                     forceSingleColumn = params[41] as Boolean,
                     applyBlocklistToLinks = params[42] as Boolean,
+                    groupWireStories = params[43] as Boolean,
                 )
             }.collect {
                 _viewState.value = it
@@ -439,6 +446,7 @@ data class SettingsViewState(
     val feedItemStyle: FeedItemStyle = FeedItemStyle.CARD,
     val blockList: List<String> = emptyList(),
     val applyBlocklistToSummaries: Boolean = false,
+    val groupWireStories: Boolean = true,
     val syncOnResume: Boolean = false,
     val syncOnlyOnWifi: Boolean = false,
     val syncOnlyWhenCharging: Boolean = false,
