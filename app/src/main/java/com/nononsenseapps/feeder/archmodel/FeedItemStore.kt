@@ -301,24 +301,30 @@ class FeedItemStore(
         dao.markAsRead(itemIds)
     }
 
+    /**
+     * Marks the item read, and the wire-story duplicates grouped under it too,
+     * so they don't come back as unread in their own feeds.
+     */
     suspend fun markAsReadAndNotified(
         itemId: Long,
         readTime: Instant = Instant.now(),
     ) {
-        dao.markAsReadAndNotified(
-            id = itemId,
-            readTime = readTime.coerceAtLeast(Instant.EPOCH),
-        )
+        val time = readTime.coerceAtLeast(Instant.EPOCH)
+        dao.markAsReadAndNotified(id = itemId, readTime = time)
+        dao.markDuplicatesAsReadAndNotified(primaryId = itemId, readTime = time)
     }
 
+    /**
+     * Like [markAsReadAndNotified], but overwrites the item's read time. Duplicates
+     * grouped under it keep a read time they already had.
+     */
     suspend fun markAsReadAndNotifiedAndOverwriteReadTime(
         itemId: Long,
         readTime: Instant,
     ) {
-        dao.markAsReadAndNotifiedAndOverwriteReadTime(
-            id = itemId,
-            readTime = readTime.coerceAtLeast(Instant.EPOCH),
-        )
+        val time = readTime.coerceAtLeast(Instant.EPOCH)
+        dao.markAsReadAndNotifiedAndOverwriteReadTime(id = itemId, readTime = time)
+        dao.markDuplicatesAsReadAndNotified(primaryId = itemId, readTime = time)
     }
 
     suspend fun markAsUnread(itemId: Long) {

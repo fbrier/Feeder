@@ -435,6 +435,13 @@ interface FeedItemDao {
         readTime: Instant = Instant.now(),
     )
 
+    /** Marks the wire-story duplicates grouped under [primaryId] read, keeping any earlier read time. */
+    @Query("UPDATE feed_items SET read_time = coalesce(read_time, :readTime), notified = 1 WHERE primary_item_id IS :primaryId")
+    suspend fun markDuplicatesAsReadAndNotified(
+        primaryId: Long,
+        readTime: Instant,
+    )
+
     @Query(
         """
             SELECT feeds.open_articles_with

@@ -60,13 +60,28 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
-    fun markAsReadAndNotified() {
+    fun markAsReadAndNotifiedMarksGroupedDuplicatesRead() {
+        val readTime = Instant.parse("2026-12-01T10:00:00Z")
         runBlocking {
-            store.markAsReadAndNotified(5L)
+            store.markAsReadAndNotified(5L, readTime)
         }
 
         coVerify {
-            dao.markAsReadAndNotified(5L, any())
+            dao.markAsReadAndNotified(5L, readTime)
+            dao.markDuplicatesAsReadAndNotified(5L, readTime)
+        }
+    }
+
+    @Test
+    fun markAsReadAndNotifiedAndOverwriteReadTimeMarksGroupedDuplicatesRead() {
+        val readTime = Instant.parse("2026-12-01T10:00:00Z")
+        runBlocking {
+            store.markAsReadAndNotifiedAndOverwriteReadTime(5L, readTime)
+        }
+
+        coVerify {
+            dao.markAsReadAndNotifiedAndOverwriteReadTime(5L, readTime)
+            dao.markDuplicatesAsReadAndNotified(5L, readTime)
         }
     }
 

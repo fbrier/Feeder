@@ -1324,11 +1324,71 @@ class RssLocalSyncKtTest : DIAware {
             assertEquals("Ungrouping shows every copy", 3, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
         }
 
-    private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
+    @Test
+    fun openingWireStoryPrimaryMarksDuplicatesRead(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val topicId =
+                insertFeed(
+                    "topic",
+                    server.url("/topic.rss").toUrl(),
+                    googleNewsRss(
+                        "topic",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
+                    ),
+                    isJson = false,
+                    tag = "news",
+                )
+            val searchId =
+                insertFeed(
+                    "search",
+                    server.url("/search.rss").toUrl(),
+                    googleNewsRss(
+                        "search",
+                        Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                        Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                    ),
+                    isJson = false,
+                    tag = "news",
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val primaryId =
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
+                    .first()
+                    .single { it.duplicateCount > 0 }
+                    .id
+            assertEquals(2, navDrawerUnreadCounts(setOf("news"))[searchId to "news"])
+
+            val repository: Repository by instance()
+            repository.markAsReadAndNotified(primaryId)
+
+            val items =
+                listOf(topicId, searchId).flatMap {
+                    testDb.db.feedItemDao().loadFeedItemsInFeedDescDoNotUseInProd(it)
+                }
+            val duplicate = items.single { it.primaryItemId == primaryId }
+            assertNotNull("Opening the primary marks its duplicate read", duplicate.readTime)
+            assertEquals(
+                "An unrelated item stays unread",
+                null,
+                items.single { it.plainTitle.startsWith("Stocks") }.readTime,
+            )
+            assertEquals(
+                "The duplicate's feed has one unread item left",
+                1,
+                navDrawerUnreadCounts(setOf("news"))[searchId to "news"],
+            )
+        }
+
+    private suspend fun navDrawerUnreadCounts(expandedTags: Set<String> = emptySet()): Map<Pair<Long, String>, Int> {
         val page =
             testDb.db
                 .feedDao()
-                .getPagedNavDrawerItems(emptySet())
+                .getPagedNavDrawerItems(expandedTags)
                 .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
         return (page as PagingSource.LoadResult.Page).data.associate { (it.id to it.tag) to it.unreadCount }
     }
