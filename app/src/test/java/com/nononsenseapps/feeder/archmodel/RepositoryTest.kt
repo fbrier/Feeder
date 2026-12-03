@@ -7,6 +7,7 @@ import com.nononsenseapps.feeder.db.room.Feed
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.NewItemCounts
 import com.nononsenseapps.feeder.db.room.RemoteReadMarkReadyToBeApplied
 import com.nononsenseapps.feeder.sync.SyncRestClient
 import com.nononsenseapps.feeder.util.addDynamicShortcutToFeed
@@ -65,6 +66,9 @@ class RepositoryTest : DIAware {
     private lateinit var androidSystemStore: AndroidSystemStore
 
     @MockK
+    private lateinit var dailyCountStore: DailyCountStore
+
+    @MockK
     private lateinit var application: FeederApplication
 
     @MockK
@@ -79,6 +83,7 @@ class RepositoryTest : DIAware {
         bind<FeedStore>() with instance(feedStore)
         bind<FontStore>() with instance(fontStore)
         bind<AndroidSystemStore>() with instance(androidSystemStore)
+        bind<DailyCountStore>() with instance(dailyCountStore)
         bind<SyncRestClient>() with instance(syncRestClient)
         bind<Application>() with instance(application)
         bind<ApplicationCoroutineScope>() with singleton { ApplicationCoroutineScope() }
@@ -118,6 +123,41 @@ class RepositoryTest : DIAware {
 
         coVerify { settingsStore.setGroupWireStories(true) }
         coVerify(exactly = 0) { feedItemStore.clearWireStoryGroups() }
+    }
+
+    @Test
+    fun markAsOpenedMarksReadAndCountsOneOpen() {
+        runBlocking {
+            repository.markAsOpened(5L)
+        }
+
+        coVerify {
+            feedItemStore.markAsReadAndNotified(5L, any())
+            dailyCountStore.add(opened = 1, collapsed = 0, hidden = 0, incoming = 0, day = any())
+        }
+    }
+
+    @Test
+    fun markAsReadDoesNotCountAnOpen() {
+        runBlocking {
+            repository.markAsReadAndNotified(5L)
+        }
+
+        coVerify { feedItemStore.markAsReadAndNotified(5L, any()) }
+        coVerify(exactly = 0) { dailyCountStore.add(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun countNewItemsInFeedAddsTheSyncsCounts() {
+        val downloadTime = Instant.parse("2026-12-02T08:00:00Z")
+        coEvery { feedItemStore.countNewItemsInFeed(7L, downloadTime) } returns
+            NewItemCounts(incoming = 5, collapsed = 2, hidden = 1)
+
+        runBlocking {
+            repository.countNewItemsInFeed(feedId = 7L, firstSyncedTime = downloadTime)
+        }
+
+        coVerify { dailyCountStore.add(opened = 0, collapsed = 2, hidden = 1, incoming = 5, day = any()) }
     }
 
     @Test

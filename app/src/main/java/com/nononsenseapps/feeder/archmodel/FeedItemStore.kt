@@ -21,6 +21,7 @@ import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.NewItemCounts
 import com.nononsenseapps.feeder.db.room.upsertFeedItems
 import com.nononsenseapps.feeder.model.PREVIEW_COLUMNS
 import com.nononsenseapps.feeder.model.PreviewItem
@@ -52,6 +53,11 @@ class FeedItemStore(
     private val appDatabase: AppDatabase by instance()
     private val settingsStore: SettingsStore by instance()
     private val application: Application by instance()
+
+    suspend fun countNewItemsInFeed(
+        feedId: Long,
+        firstSyncedTime: Instant,
+    ): NewItemCounts = dao.countNewItemsInFeed(feedId = feedId, firstSyncedTime = firstSyncedTime)
 
     suspend fun setBlockStatusForNewInFeed(
         feedId: Long,
