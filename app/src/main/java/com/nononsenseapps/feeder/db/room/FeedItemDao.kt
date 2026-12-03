@@ -575,6 +575,26 @@ interface FeedItemDao {
     @Query("SELECT id FROM feed_items")
     suspend fun getAllFeedItemIds(): List<Long>
 
+    /**
+     * Only a sync creates a row with [firstSyncedTime] set to its download time, so
+     * these are the rows that sync created in the feed: how many, and how many of
+     * them were blocklisted or linked to a wire story's primary.
+     */
+    @Query(
+        """
+            SELECT count(*) AS incoming,
+                coalesce(sum(primary_item_id IS NOT NULL), 0) AS collapsed,
+                coalesce(sum(block_time IS NOT NULL), 0) AS hidden
+            FROM feed_items
+            WHERE feed_id = :feedId
+              AND first_synced_time = :firstSyncedTime
+        """,
+    )
+    suspend fun countNewItemsInFeed(
+        feedId: Long,
+        firstSyncedTime: Instant,
+    ): NewItemCounts
+
     @Query(
         """
             SELECT id, feed_id, plain_title, plain_snippet, pub_date

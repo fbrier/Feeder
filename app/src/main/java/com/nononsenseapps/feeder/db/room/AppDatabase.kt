@@ -50,11 +50,12 @@ private const val LOG_TAG = "FEEDER_APPDB"
         RemoteReadMark::class,
         RemoteFeed::class,
         SyncDevice::class,
+        DailyCount::class,
     ],
     views = [
         FeedsWithItemsForNavDrawer::class,
     ],
-    version = 42,
+    version = 43,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -73,6 +74,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun remoteFeedDao(): RemoteFeedDao
 
     abstract fun syncDeviceDao(): SyncDeviceDao
+
+    abstract fun dailyCountDao(): DailyCountDao
 
     companion object {
         // For Singleton instantiation
@@ -141,6 +144,7 @@ fun getAllMigrations(di: DI) =
         MIGRATION_39_40,
         MIGRATION_40_41,
         MIGRATION_41_42,
+        MIGRATION_42_43,
     )
 
 /*
@@ -256,6 +260,17 @@ object MIGRATION_41_42 : Migration(41, 42) {
         db.execSQL(
             """
             CREATE INDEX IF NOT EXISTS index_feed_items_primary_item_id ON feed_items (primary_item_id)
+            """.trimIndent(),
+        )
+    }
+}
+
+@Suppress("ClassName")
+object MIGRATION_42_43 : Migration(42, 43) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `daily_counts` (`day` TEXT NOT NULL, `opened` INTEGER NOT NULL DEFAULT 0, `collapsed` INTEGER NOT NULL DEFAULT 0, `hidden` INTEGER NOT NULL DEFAULT 0, `incoming` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`day`))
             """.trimIndent(),
         )
     }

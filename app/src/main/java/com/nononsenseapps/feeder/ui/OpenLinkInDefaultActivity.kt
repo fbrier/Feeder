@@ -62,8 +62,8 @@ class OpenLinkInDefaultActivity : DIAwareComponentActivity() {
         val id: Long = intent.data?.lastPathSegment?.toLong() ?: ID_UNSET
         val link: String? = intent.data?.getQueryParameter(COL_LINK)
 
+        viewModel.markAsOpenedInBackground(id)
         lifecycleScope.launch {
-            viewModel.markAsReadAndNotified(id)
             cancelNotification(this@OpenLinkInDefaultActivity, id)
         }
 

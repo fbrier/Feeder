@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.nononsenseapps.feeder.ApplicationCoroutineScope
 import com.nononsenseapps.feeder.FeederApplication
+import com.nononsenseapps.feeder.archmodel.DailyCountStore
 import com.nononsenseapps.feeder.archmodel.FeedItemStore
 import com.nononsenseapps.feeder.archmodel.FeedStore
 import com.nononsenseapps.feeder.archmodel.FontStore
@@ -21,6 +22,7 @@ import com.nononsenseapps.feeder.blob.blobFile
 import com.nononsenseapps.feeder.blob.blobInputStream
 import com.nononsenseapps.feeder.db.room.AppDatabase
 import com.nononsenseapps.feeder.db.room.BlocklistDao
+import com.nononsenseapps.feeder.db.room.DailyCountDao
 import com.nononsenseapps.feeder.db.room.Feed
 import com.nononsenseapps.feeder.db.room.FeedDao
 import com.nononsenseapps.feeder.db.room.FeedItem
@@ -75,6 +77,7 @@ import org.kodein.di.singleton
 import java.net.InetAddress
 import java.net.URL
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -95,6 +98,7 @@ class RssLocalSyncKtTest : DIAware {
         bind<FeedDao>() with singleton { testDb.db.feedDao() }
         bind<FeedItemDao>() with singleton { testDb.db.feedItemDao() }
         bind<BlocklistDao>() with singleton { testDb.db.blocklistDao() }
+        bind<DailyCountDao>() with singleton { testDb.db.dailyCountDao() }
         bind<RemoteReadMarkDao>() with singleton { testDb.db.remoteReadMarkDao() }
         bind<ReadStatusSyncedDao>() with singleton { testDb.db.readStatusSyncedDao() }
         bind<SyncRemoteDao>() with singleton { testDb.db.syncRemoteDao() }
@@ -109,6 +113,7 @@ class RssLocalSyncKtTest : DIAware {
         bind<FontStore>() with singleton { FontStore(di) }
         bind<SessionStore>() with singleton { SessionStore() }
         bind<SyncRemoteStore>() with singleton { SyncRemoteStore(di) }
+        bind<DailyCountStore>() with singleton { DailyCountStore(di) }
         bind<OkHttpClient>() with singleton { cachingHttpClient() }
         import(networkModule)
         bind<SharedPreferences>() with
@@ -148,6 +153,8 @@ class RssLocalSyncKtTest : DIAware {
     fun setup() {
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         settingsStore.setCurrentArticle(ID_UNSET)
+        // Settings persist in shared preferences across tests, and one test turns grouping off
+        settingsStore.setGroupWireStories(true)
     }
 
     private suspend fun insertFeed(
@@ -1322,6 +1329,47 @@ class RssLocalSyncKtTest : DIAware {
 
             assertEquals("Ungrouping shows every copy", 3, count(ID_ALL_FEEDS).first())
             assertEquals("Ungrouping shows every copy", 3, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
+        }
+
+    @Test
+    fun syncCountsIncomingCollapsedAndHiddenItemsOnce(): Unit =
+        runBlocking {
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            testDb.db.blocklistDao().insertSafely("celebrity")
+            insertFeed(
+                "topic",
+                server.url("/topic.rss").toUrl(),
+                googleNewsRss(
+                    "topic",
+                    Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+            insertFeed(
+                "search",
+                server.url("/search.rss").toUrl(),
+                googleNewsRss(
+                    "search",
+                    Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                    Triple("Celebrity wedding draws crowds", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds(debugReallyForceNetwork = true)
+
+            val today = LocalDate.now().toString()
+            val counts = testDb.db.dailyCountDao().get(today)
+            assertNotNull(counts)
+            assertEquals("Every new item counts as incoming", 4, counts!!.incoming)
+            assertEquals("The second copy of the wire story is collapsed", 1, counts.collapsed)
+            assertEquals("The blocklisted item is hidden", 1, counts.hidden)
+            assertEquals("Syncing opens nothing", 0, counts.opened)
+
+            rssLocalSync.syncFeeds(debugReallyForceNetwork = true)
+
+            assertEquals("A sync with nothing new adds nothing", counts, testDb.db.dailyCountDao().get(today))
         }
 
     private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
