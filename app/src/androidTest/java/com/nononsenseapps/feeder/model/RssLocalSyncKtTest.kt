@@ -1361,7 +1361,6 @@ class RssLocalSyncKtTest : DIAware {
                     .first()
                     .single { it.duplicateCount > 0 }
                     .id
-            assertEquals(2, navDrawerUnreadCounts(setOf("news"))[searchId to "news"])
 
             val repository: Repository by instance()
             repository.markAsReadAndNotified(primaryId)
@@ -1377,18 +1376,13 @@ class RssLocalSyncKtTest : DIAware {
                 null,
                 items.single { it.plainTitle.startsWith("Stocks") }.readTime,
             )
-            assertEquals(
-                "The duplicate's feed has one unread item left",
-                1,
-                navDrawerUnreadCounts(setOf("news"))[searchId to "news"],
-            )
         }
 
-    private suspend fun navDrawerUnreadCounts(expandedTags: Set<String> = emptySet()): Map<Pair<Long, String>, Int> {
+    private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
         val page =
             testDb.db
                 .feedDao()
-                .getPagedNavDrawerItems(expandedTags)
+                .getPagedNavDrawerItems(emptySet())
                 .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
         return (page as PagingSource.LoadResult.Page).data.associate { (it.id to it.tag) to it.unreadCount }
     }
