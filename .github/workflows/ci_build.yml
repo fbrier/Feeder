@@ -125,6 +125,78 @@ jobs:
       - name: test
         run: ./gradlew testFdroidDebug
 
+  instrumented-test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: "recursive"
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: setup JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: gradle setup
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: accept SDK licences
+        # The managed device downloads the aosp_atd system image, whose licence the runner hasn't accepted
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: instrumented tests
+        # Runs on the Gradle-managed device defined in app/build.gradle.kts
+        run: ./gradlew pixel2api30FdroidDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+
+      - name: test summary
+        if: always()
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import collections, glob, xml.etree.ElementTree as ET
+          counts = collections.OrderedDict()
+          for path in sorted(glob.glob("app/build/outputs/androidTest-results/managedDevice/**/*.xml", recursive=True)):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  c = counts.setdefault(case.get("classname"), [0, 0, 0])
+                  c[0] += 1
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      c[1] += 1
+                  elif case.find("skipped") is not None:
+                      c[2] += 1
+          print("### Instrumented tests (pixel2api30)\n")
+          if not counts:
+              print("No test results found.")
+          else:
+              print("| Class | Tests | Failed | Skipped |\n|---|---|---|---|")
+              for name, (n, f, s) in sorted(counts.items()):
+                  print(f"| `{name}` | {n} | {f} | {s} |")
+          EOF
+
+      - name: upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instrumented-test-reports
+          retention-days: 7
+          path: |
+            app/build/reports/androidTests/managedDevice/**
+            app/build/outputs/androidTest-results/managedDevice/**
+
   fdroid-apk:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

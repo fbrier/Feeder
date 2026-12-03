@@ -92,14 +92,14 @@ To add a new dependency:
 |---|---|
 | Build & install to device | `./gradlew installFdroidDebug` |
 | Run all JVM tests | `./gradlew test` |
-| **Full test suite** (JVM + instrumented) | `./gradlew check connectedCheck` |
+| **Full test suite** (JVM + instrumented) | `./gradlew check pixel2api30FdroidDebugAndroidTest` |
 | Run only database migration tests | `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=com.nononsenseapps.feeder.db.room` |
 | Lint Kotlin style | `./gradlew ktlintCheck` |
 | Auto-format Kotlin style | `./gradlew ktlintFormat` |
 
 > Always run `./gradlew ktlintFormat` before committing. The CI will reject unformatted code.
 
-Instrumented tests (`connectedCheck`) use a Gradle-managed virtual device (`pixel2api30`) and will spin up an emulator automatically. No physical device or manually started emulator is required, but the Android SDK must be correctly configured.
+`./gradlew pixel2api30FdroidDebugAndroidTest` runs the instrumented tests on a Gradle-managed virtual device (`pixel2api30`, defined in `app/build.gradle.kts`) and will spin up an emulator automatically. No physical device or manually started emulator is required, but the Android SDK must be correctly configured and the host needs KVM. `connectedCheck` and `connectedDebugAndroidTest` instead run on a connected device or an already running emulator.
 
 ---
 
@@ -202,4 +202,5 @@ This fork adds wire-story grouping, one-tap ignored sources, named filter profil
 Quick commands:
 - `./gradlew installFdroidDebug` installs the debug build on the connected device.
 - `./gradlew ktlintCheck testFdroidDebug compileFdroidDebugAndroidTestKotlin` must pass before any pull request.
+- CI also runs the instrumented tests on the `pixel2api30` managed emulator on every pull request (the `instrumented-test` check). Locally: `./gradlew pixel2api30FdroidDebugAndroidTest` (needs KVM).
 - Pull requests target `fbrier/Feeder` `master`, never `spacecowboy/Feeder`.
