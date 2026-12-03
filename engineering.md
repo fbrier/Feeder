@@ -2,7 +2,7 @@
 
 Feeder's own `AGENTS.md` rules all still apply. These are the conventions every change in this release follows on top of them.
 
-- **One command checks everything:** `./gradlew ktlintCheck lintFdroidDebug testFdroidDebug compileFdroidDebugAndroidTestKotlin` (what CI runs on a pull request). Every change keeps it green. Run `./gradlew ktlintFormat` before committing.
+- **One command checks everything:** `./gradlew ktlintCheck lintFdroidDebug testFdroidDebug compileFdroidDebugAndroidTestKotlin` (what CI runs on a pull request). Every change keeps it green. Run `./gradlew ktlintFormat` before committing. CI also runs the instrumented tests (`app/src/androidTest`, including the migration tests) on the `pixel2api30` Gradle-managed emulator on every pull request, as the `instrumented-test` check. Locally that is `./gradlew pixel2api30FdroidDebugAndroidTest`, which needs KVM.
 - **Tests:** every behavior change comes with a JVM unit test under `app/src/test` that fails without it. Grouping, source-host extraction, profile filtering and ad stripping are pure functions with table-driven tests on real headlines, URLs and saved HTML.
 - **Migrations:** every schema change adds `MIGRATION_N_N+1` in `AppDatabase.kt` and a migration test in `app/src/androidTest/.../db/room/`. No exceptions.
 - **Hide, never delete:** filters, grouping and ignored sources change what lists show. They never delete feed items. Every rule can be undone.

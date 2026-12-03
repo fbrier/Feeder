@@ -11,7 +11,7 @@ Feeder's own `AGENTS.md` is the authority on the existing structure (layers, pac
 - Install: nothing separate. Gradle downloads dependencies on the first build.
 - Develop and start: `./gradlew installFdroidDebug` installs the debug build (`com.nononsenseapps.feeder.debug`) on the connected phone or emulator.
 - Health: no server. The app is up when it opens on the device.
-- Test everything: `./gradlew ktlintCheck testFdroidDebug compileFdroidDebugAndroidTestKotlin`. CI runs these same tasks on every pull request (`.github/workflows/ci_build.yml`).
+- Test everything: `./gradlew ktlintCheck testFdroidDebug compileFdroidDebugAndroidTestKotlin`. CI runs these same tasks on every pull request (`.github/workflows/ci_build.yml`), and also runs the instrumented tests on the `pixel2api30` Gradle-managed emulator (`./gradlew pixel2api30FdroidDebugAndroidTest`, the `instrumented-test` check).
 - The bet's command: `scripts/stats.sh`
 
 ## Shape
@@ -39,4 +39,3 @@ Feeder's own `AGENTS.md` is the authority on the existing structure (layers, pac
 ## Decisions deferred
 - The duplicate rule beyond exact normalized headlines, such as fuzzy matching. Settle with a week of real groups after Phase 1.
 - Whether Feeder already stores the Google News publisher per item. Settle at the start of Phase 2.
-- Running instrumented tests on an emulator in CI. Settle after timing it.

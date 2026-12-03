@@ -158,6 +158,10 @@ jobs:
           # The cache step reads the SDK path from the env context
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
+      - name: accept SDK licences
+        # The managed device downloads the aosp_atd system image, whose licence the runner hasn't accepted
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
       - name: cache managed device
         uses: actions/cache@v6
         with:
