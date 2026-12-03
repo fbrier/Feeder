@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.nononsenseapps.feeder.archmodel.FeedItemStore
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.ID_UNSET
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -27,12 +28,13 @@ class RssNotificationBroadcastReceiver : BroadcastReceiver() {
         Log.d("RssNotificationReceiver", "onReceive: ${intent.action}; ${ids?.joinToString(", ")}")
         val di by closestDI(context)
         val dao: FeedItemDao by di.instance()
+        val feedItemStore: FeedItemStore by di.instance()
         when (intent.action) {
             ACTION_MARK_AS_NOTIFIED -> markAsNotified(context.applicationContext, dao, ids)
             ACTION_MARK_AS_READ ->
                 markAsReadAndNotified(
                     context.applicationContext,
-                    dao,
+                    feedItemStore,
                     intent.data?.lastPathSegment?.toLongOrNull() ?: ID_UNSET,
                 )
         }
@@ -42,11 +44,11 @@ class RssNotificationBroadcastReceiver : BroadcastReceiver() {
 @OptIn(DelicateCoroutinesApi::class)
 private fun markAsReadAndNotified(
     context: Context,
-    feedItemDao: FeedItemDao,
+    feedItemStore: FeedItemStore,
     itemId: Long,
 ) {
     GlobalScope.launch(Dispatchers.Default) {
-        feedItemDao.markAsReadAndNotified(itemId)
+        feedItemStore.markAsReadAndNotified(itemId)
         cancelNotification(context, itemId)
     }
 }

@@ -435,6 +435,38 @@ interface FeedItemDao {
         readTime: Instant = Instant.now(),
     )
 
+    /** Marks the wire-story duplicates grouped under [primaryId] read, keeping any earlier read time. */
+    @Query("UPDATE feed_items SET read_time = coalesce(read_time, :readTime), notified = 1 WHERE primary_item_id IS :primaryId")
+    suspend fun markDuplicatesAsReadAndNotified(
+        primaryId: Long,
+        readTime: Instant,
+    )
+
+    /**
+     * Marks read the wire-story duplicates of the items whose read time is [readTime],
+     * keeping any earlier read time. A bulk mark-read passes the time it wrote, so
+     * this reaches the duplicates of exactly the items it marked.
+     */
+    @Query(
+        """
+        UPDATE feed_items SET read_time = coalesce(read_time, :readTime), notified = 1
+        WHERE primary_item_id IN (SELECT id FROM feed_items WHERE read_time = :readTime)
+        """,
+    )
+    suspend fun markDuplicatesOfItemsReadAt(readTime: Instant)
+
+    /** Marks read those of [ids] whose wire-story primary is read, with the primary's read time. */
+    @Query(
+        """
+        UPDATE feed_items
+        SET read_time = (SELECT p.read_time FROM feed_items p WHERE p.id = feed_items.primary_item_id), notified = 1
+        WHERE id IN (:ids)
+          AND read_time IS NULL
+          AND EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.read_time IS NOT NULL)
+        """,
+    )
+    suspend fun markDuplicatesOfReadPrimariesRead(ids: List<Long>)
+
     @Query(
         """
             SELECT feeds.open_articles_with

@@ -1,14 +1,20 @@
 package com.nononsenseapps.feeder.archmodel
 
+import com.nononsenseapps.feeder.db.room.AppDatabase
+import com.nononsenseapps.feeder.db.room.FeedItemCursor
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
+import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -22,7 +28,9 @@ import org.kodein.di.bind
 import org.kodein.di.instance
 import org.kodein.di.singleton
 import java.net.URL
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -37,10 +45,14 @@ class FeedItemStoreTest : DIAware {
     @MockK
     private lateinit var settingsStore: SettingsStore
 
+    @MockK
+    private lateinit var appDatabase: AppDatabase
+
     override val di by DI.lazy {
         bind<FeedItemDao>() with instance(dao)
+        bind<AppDatabase>() with instance(appDatabase)
         bind<SettingsStore>() with instance(settingsStore)
-        bind<FeedItemStore>() with singleton { FeedItemStore(di) }
+        bind<FeedItemStore>() with singleton { FeedItemStore(di, Clock.fixed(NOW, ZoneOffset.UTC)) }
     }
 
     @Before
@@ -60,13 +72,28 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
-    fun markAsReadAndNotified() {
+    fun markAsReadAndNotifiedMarksGroupedDuplicatesRead() {
+        val readTime = Instant.parse("2026-12-01T10:00:00Z")
         runBlocking {
-            store.markAsReadAndNotified(5L)
+            store.markAsReadAndNotified(5L, readTime)
         }
 
         coVerify {
-            dao.markAsReadAndNotified(5L, any())
+            dao.markAsReadAndNotified(5L, readTime)
+            dao.markDuplicatesAsReadAndNotified(5L, readTime)
+        }
+    }
+
+    @Test
+    fun markAsReadAndNotifiedAndOverwriteReadTimeMarksGroupedDuplicatesRead() {
+        val readTime = Instant.parse("2026-12-01T10:00:00Z")
+        runBlocking {
+            store.markAsReadAndNotifiedAndOverwriteReadTime(5L, readTime)
+        }
+
+        coVerify {
+            dao.markAsReadAndNotifiedAndOverwriteReadTime(5L, readTime)
+            dao.markDuplicatesAsReadAndNotified(5L, readTime)
         }
     }
 
@@ -129,25 +156,65 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
-    fun markAllAsReadInFeed() {
+    fun markAllAsReadInFeedMarksDuplicatesOfReadItemsRead() {
         runBlocking {
             store.markAllAsReadInFeed(5L)
         }
 
-        coVerify {
-            dao.markAllAsRead(5L, any())
+        coVerifyOrder {
+            dao.markAllAsRead(5L, NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
         }
     }
 
     @Test
-    fun markAllAsReadInTag() {
+    fun markAllAsReadInTagMarksDuplicatesOfReadItemsRead() {
         runBlocking {
             store.markAllAsReadInTag("sfz")
         }
 
-        coVerify {
-            dao.markAllAsRead("sfz", any())
+        coVerifyOrder {
+            dao.markAllAsRead("sfz", NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
         }
+    }
+
+    @Test
+    fun markAsReadMarksDuplicatesOfReadItemsRead() {
+        runBlocking {
+            store.markAsRead(listOf(1L, 2L))
+        }
+
+        coVerifyOrder {
+            dao.markAsRead(listOf(1L, 2L), NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
+        }
+    }
+
+    @Test
+    fun markAsReadRawMarksDuplicatesOfReadItemsRead() {
+        val cursor =
+            object : FeedItemCursor {
+                override val primarySortTime = Instant.parse("2026-12-01T10:00:00Z")
+                override val pubDate = null
+                override val id = 7L
+            }
+        runBlocking {
+            store.markAsReadRaw(
+                feedId = ID_ALL_FEEDS,
+                tag = "",
+                filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true),
+                search = "",
+                minReadTime = Instant.EPOCH,
+                descending = true,
+                cursor = cursor,
+            )
+        }
+
+        val sqlArgs = slot<Array<Any?>>()
+        verify { appDatabase.openHelper.writableDatabase.execSQL(any(), capture(sqlArgs)) }
+        assertEquals<Any?>(NOW.toEpochMilli(), sqlArgs.captured.first(), "The UPDATE writes the store's read time")
+        coVerify { dao.markDuplicatesOfItemsReadAt(NOW) }
     }
 
     @Test
@@ -277,7 +344,11 @@ class FeedItemStoreTest : DIAware {
         val linked = runBlocking { store.linkWireDuplicatesInFeed(2L, Instant.parse("2026-12-01T12:00:00Z")) }
 
         assertEquals(1, linked)
-        coVerify { dao.setPrimaryItemIds(mapOf(5L to 3L)) }
+        coVerifyOrder {
+            dao.setPrimaryItemIds(mapOf(5L to 3L))
+            // A copy linked to a story that was already read is read too
+            dao.markDuplicatesOfReadPrimariesRead(listOf(5L))
+        }
     }
 
     @Test
@@ -294,6 +365,8 @@ class FeedItemStoreTest : DIAware {
     }
 
     companion object {
+        // Far from the real clock, so a statement that reads the clock itself can't match
+        private val NOW = Instant.parse("2001-02-03T04:05:06.789Z")
         private const val WIRE_TITLE = "Fed holds interest rates steady, signals two cuts later this year"
     }
 }
