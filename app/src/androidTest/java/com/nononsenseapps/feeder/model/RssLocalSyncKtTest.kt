@@ -153,6 +153,8 @@ class RssLocalSyncKtTest : DIAware {
     fun setup() {
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         settingsStore.setCurrentArticle(ID_UNSET)
+        // Settings persist in shared preferences across tests, and one test turns grouping off
+        settingsStore.setGroupWireStories(true)
     }
 
     private suspend fun insertFeed(
