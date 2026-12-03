@@ -28,7 +28,9 @@ import org.kodein.di.bind
 import org.kodein.di.instance
 import org.kodein.di.singleton
 import java.net.URL
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -50,7 +52,7 @@ class FeedItemStoreTest : DIAware {
         bind<FeedItemDao>() with instance(dao)
         bind<AppDatabase>() with instance(appDatabase)
         bind<SettingsStore>() with instance(settingsStore)
-        bind<FeedItemStore>() with singleton { FeedItemStore(di) }
+        bind<FeedItemStore>() with singleton { FeedItemStore(di, Clock.fixed(NOW, ZoneOffset.UTC)) }
     }
 
     @Before
@@ -159,11 +161,9 @@ class FeedItemStoreTest : DIAware {
             store.markAllAsReadInFeed(5L)
         }
 
-        val readTime = slot<Instant>()
-        coVerify { dao.markAllAsRead(5L, capture(readTime)) }
         coVerifyOrder {
-            dao.markAllAsRead(5L, readTime.captured)
-            dao.markDuplicatesOfItemsReadAt(readTime.captured)
+            dao.markAllAsRead(5L, NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
         }
     }
 
@@ -173,11 +173,9 @@ class FeedItemStoreTest : DIAware {
             store.markAllAsReadInTag("sfz")
         }
 
-        val readTime = slot<Instant>()
-        coVerify { dao.markAllAsRead("sfz", capture(readTime)) }
         coVerifyOrder {
-            dao.markAllAsRead("sfz", readTime.captured)
-            dao.markDuplicatesOfItemsReadAt(readTime.captured)
+            dao.markAllAsRead("sfz", NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
         }
     }
 
@@ -187,11 +185,9 @@ class FeedItemStoreTest : DIAware {
             store.markAsRead(listOf(1L, 2L))
         }
 
-        val readTime = slot<Instant>()
-        coVerify { dao.markAsRead(listOf(1L, 2L), capture(readTime)) }
         coVerifyOrder {
-            dao.markAsRead(listOf(1L, 2L), readTime.captured)
-            dao.markDuplicatesOfItemsReadAt(readTime.captured)
+            dao.markAsRead(listOf(1L, 2L), NOW)
+            dao.markDuplicatesOfItemsReadAt(NOW)
         }
     }
 
@@ -217,9 +213,8 @@ class FeedItemStoreTest : DIAware {
 
         val sqlArgs = slot<Array<Any?>>()
         verify { appDatabase.openHelper.writableDatabase.execSQL(any(), capture(sqlArgs)) }
-        // The raw statement writes epoch millis, as Room's converter does
-        val readTime = sqlArgs.captured.first() as Long
-        coVerify { dao.markDuplicatesOfItemsReadAt(match { it.toEpochMilli() == readTime }) }
+        assertEquals<Any?>(NOW.toEpochMilli(), sqlArgs.captured.first(), "The UPDATE writes the store's read time")
+        coVerify { dao.markDuplicatesOfItemsReadAt(NOW) }
     }
 
     @Test
@@ -370,6 +365,8 @@ class FeedItemStoreTest : DIAware {
     }
 
     companion object {
+        // Far from the real clock, so a statement that reads the clock itself can't match
+        private val NOW = Instant.parse("2001-02-03T04:05:06.789Z")
         private const val WIRE_TITLE = "Fed holds interest rates steady, signals two cuts later this year"
     }
 }

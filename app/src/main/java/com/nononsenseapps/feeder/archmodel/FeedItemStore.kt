@@ -37,6 +37,7 @@ import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
 import java.net.URL
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -47,6 +48,7 @@ import java.util.TimeZone
 
 class FeedItemStore(
     override val di: DI,
+    private val clock: Clock = Clock.systemUTC(),
 ) : DIAware {
     private val dao: FeedItemDao by instance()
     private val blocklistDao: BlocklistDao by instance()
@@ -314,7 +316,7 @@ class FeedItemStore(
      * another feed or tag, are never in the bulk statement's own rows.
      */
     private suspend fun markAsReadWithDuplicates(markAsRead: suspend (readTime: Instant) -> Unit) {
-        val readTime = Instant.now()
+        val readTime = Instant.now(clock)
         markAsRead(readTime)
         dao.markDuplicatesOfItemsReadAt(readTime)
     }
