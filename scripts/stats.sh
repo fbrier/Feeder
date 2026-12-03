@@ -24,7 +24,7 @@ for tool in adb sqlite3; do
   command -v "$tool" >/dev/null || die "$tool not found: put the Android SDK's platform-tools on PATH or set ANDROID_HOME"
 done
 
-adb get-state >/dev/null 2>&1 || die "no phone connected over adb"
+state=$(adb get-state 2>&1) || die "adb: $state (set ANDROID_SERIAL if several devices are attached)"
 # When the package is missing, run-as prints its error to stdout, which would be saved as the database
 [[ $(adb shell pm path "$PKG" 2>/dev/null) == package:* ]] ||
   die "$PKG is not installed: install the debug build with ./gradlew installFdroidDebug"
