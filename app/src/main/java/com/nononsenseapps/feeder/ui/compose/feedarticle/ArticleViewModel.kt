@@ -262,6 +262,12 @@ class ArticleViewModel(
         )
 
     init {
+        // Once per reader screen, however it was reached. It outlives rotation and
+        // coming back to the screen, so those aren't counted as opens again.
+        applicationCoroutineScope.launch {
+            repository.markAsOpened(itemId)
+        }
+
         viewModelScope.launch {
             articleFlow.collect { article ->
                 val feedId = article?.item?.feedId ?: return@collect

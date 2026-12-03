@@ -18,7 +18,7 @@ class OpenLinkInDefaultActivityViewModel(
         }
     }
 
-    suspend fun markAsReadAndNotified(itemId: Long) {
-        repository.markAsReadAndNotified(itemId)
+    suspend fun markAsOpened(itemId: Long) {
+        repository.markAsOpened(itemId)
     }
 }

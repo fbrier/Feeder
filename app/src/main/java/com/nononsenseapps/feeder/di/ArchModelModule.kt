@@ -1,6 +1,7 @@
 package com.nononsenseapps.feeder.di
 
 import android.app.Application
+import com.nononsenseapps.feeder.archmodel.DailyCountStore
 import com.nononsenseapps.feeder.archmodel.FeedItemStore
 import com.nononsenseapps.feeder.archmodel.FeedStore
 import com.nononsenseapps.feeder.archmodel.FontStore
@@ -51,6 +52,7 @@ val archModelModule =
         bind<FontStore>() with singleton { FontStore(di) }
         bind<FeedItemStore>() with singleton { FeedItemStore(di) }
         bind<SyncRemoteStore>() with singleton { SyncRemoteStore(di) }
+        bind<DailyCountStore>() with singleton { DailyCountStore(di) }
         bind<OPMLParserHandler>() with singleton { OPMLImporter(di) }
         bind<BergamotModelManager>() with singleton { BergamotModelManager(di) }
         bind<BergamotWebTranslator>() with singleton { BergamotWebTranslator(di) }

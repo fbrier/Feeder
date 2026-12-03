@@ -68,6 +68,7 @@ class Repository(
     private val syncRemoteStore: SyncRemoteStore by instance()
     private val syncClient: SyncRestClient by instance()
     private val fontStore: FontStore by instance()
+    private val dailyCountStore: DailyCountStore by instance()
 
     init {
         addFeederNewsIfInitialStart()
@@ -255,6 +256,18 @@ class Repository(
     }
 
     suspend fun linkWireDuplicatesInFeed(feedId: Long): Int = feedItemStore.linkWireDuplicatesInFeed(feedId)
+
+    /**
+     * Adds the items a sync created in a feed to today's counts, with those it
+     * hid or collapsed. Call it after block-marking and linking.
+     */
+    suspend fun countNewItemsInFeed(
+        feedId: Long,
+        firstSyncedTime: Instant,
+    ) {
+        val counts = feedItemStore.countNewItemsInFeed(feedId = feedId, firstSyncedTime = firstSyncedTime)
+        dailyCountStore.add(incoming = counts.incoming, collapsed = counts.collapsed, hidden = counts.hidden)
+    }
 
     val groupWireStories: StateFlow<Boolean> = settingsStore.groupWireStories
 
@@ -541,6 +554,15 @@ class Repository(
             }
         }
         runOnceSyncChainSendRead(di)
+    }
+
+    /**
+     * The user opened the article (reader, custom tab, browser or notification), as
+     * opposed to only marking it read. Counted in today's opens.
+     */
+    suspend fun markAsOpened(itemId: Long) {
+        markAsReadAndNotified(itemId)
+        dailyCountStore.add(opened = 1)
     }
 
     suspend fun markAsUnread(itemId: Long) {

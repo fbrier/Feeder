@@ -158,6 +158,11 @@ class FeedViewModel(
             repository.markAsReadAndNotified(itemId)
         }
 
+    private fun markAsOpened(itemId: Long) =
+        applicationCoroutineScope.launch {
+            repository.markAsOpened(itemId)
+        }
+
     fun markAsReadOnSwipe(itemId: Long) =
         applicationCoroutineScope.launch {
             repository.markAsReadAndNotified(itemId = itemId, readTimeBeforeMinReadTime = true)
@@ -408,18 +413,20 @@ class FeedViewModel(
         when {
             ItemOpener.CUSTOM_TAB == itemOpener && articleLink != null -> {
                 openInCustomTab(articleLink)
+                markAsOpened(itemId)
             }
 
             ItemOpener.DEFAULT_BROWSER == itemOpener && articleLink != null -> {
                 openInBrowser(articleLink)
+                markAsOpened(itemId)
             }
 
             else -> {
+                // The reader marks it opened
                 setCurrentArticle(itemId)
                 navigateToArticle()
             }
         }
-        markAsRead(itemId)
     }
 
     fun openArticleInCustomTab(
@@ -433,7 +440,7 @@ class FeedViewModel(
         } else {
             onNoArticleLink()
         }
-        markAsRead(itemId)
+        markAsOpened(itemId)
     }
 
     fun openArticleInBrowser(
@@ -447,16 +454,16 @@ class FeedViewModel(
         } else {
             onNoArticleLink()
         }
-        markAsRead(itemId)
+        markAsOpened(itemId)
     }
 
     fun openArticleInReader(
         itemId: Long,
         navigateToArticle: () -> Unit,
     ) {
+        // The reader marks it opened
         setCurrentArticle(itemId)
         navigateToArticle()
-        markAsRead(itemId)
     }
 
     val viewState: StateFlow<FeedScreenViewState> =

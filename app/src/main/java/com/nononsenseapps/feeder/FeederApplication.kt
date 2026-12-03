@@ -22,6 +22,7 @@ import com.danielrampelt.coil.ico.IcoDecoder
 import com.nononsenseapps.feeder.archmodel.Repository
 import com.nononsenseapps.feeder.db.room.AppDatabase
 import com.nononsenseapps.feeder.db.room.BlocklistDao
+import com.nononsenseapps.feeder.db.room.DailyCountDao
 import com.nononsenseapps.feeder.db.room.FeedDao
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.ReadStatusSyncedDao
@@ -87,6 +88,7 @@ class FeederApplication :
         bind<RemoteFeedDao>() with singleton { instance<AppDatabase>().remoteFeedDao() }
         bind<SyncDeviceDao>() with singleton { instance<AppDatabase>().syncDeviceDao() }
         bind<BlocklistDao>() with singleton { instance<AppDatabase>().blocklistDao() }
+        bind<DailyCountDao>() with singleton { instance<AppDatabase>().dailyCountDao() }
 
         import(androidModule)
 

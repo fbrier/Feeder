@@ -215,6 +215,8 @@ class RssLocalSync(
                 repository.setBlockStatusForNewInFeed(feedId = feed.id, blockTime = syncTime)
                 // After block-marking, so blocked items never become primaries
                 repository.linkWireDuplicatesInFeed(feedId = feed.id)
+                // After blocking and linking, so this sync's new items count as hidden or collapsed
+                repository.countNewItemsInFeed(feedId = feed.id, firstSyncedTime = downloadTime)
             }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
