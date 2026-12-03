@@ -1378,6 +1378,44 @@ class RssLocalSyncKtTest : DIAware {
             )
         }
 
+    @Test
+    fun markingAllReadReachesDuplicatesAndLaterCopies(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val fedTopic = Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo)
+            val fedSearch = Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo)
+            val topicId = insertFeed("topic", server.url("/topic.rss").toUrl(), googleNewsRss("topic", fedTopic), isJson = false)
+            val searchId = insertFeed("search", server.url("/search.rss").toUrl(), googleNewsRss("search", fedSearch), isJson = false)
+
+            rssLocalSync.syncFeeds()
+
+            val dao = testDb.db.feedItemDao()
+
+            suspend fun items() = listOf(topicId, searchId).flatMap { dao.loadFeedItemsInFeedDescDoNotUseInProd(it) }
+            val primary = items().single { it.primaryItemId == null }
+            val repository: Repository by instance()
+            repository.markAllAsReadInFeedOrTag(primary.feedId!!, "")
+
+            assertNotNull(
+                "Marking the primary's feed read marks its copy in the other feed read",
+                items().single { it.primaryItemId == primary.id }.readTime,
+            )
+
+            val laterId =
+                insertFeed(
+                    "later",
+                    server.url("/later.rss").toUrl(),
+                    googleNewsRss("later", Triple(fedTopic.first, "BBC", Instant.now().minusSeconds(3600))),
+                    isJson = false,
+                )
+            rssLocalSync.syncFeeds(feedId = laterId)
+
+            val laterCopy = dao.loadFeedItemsInFeedDescDoNotUseInProd(laterId).single()
+            assertEquals("The later copy is grouped under the read primary", primary.id, laterCopy.primaryItemId)
+            assertNotNull("A copy that arrives after its story was read is read", laterCopy.readTime)
+        }
+
     private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
         val page =
             testDb.db

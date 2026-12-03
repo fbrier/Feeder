@@ -84,7 +84,10 @@ class FeedItemStore(
                 feedId = feedId,
                 since = sourcesSince.minus(WireStoryGrouping.WINDOW),
             )
-        val linked = dao.setPrimaryItemIds(WireStoryGrouping.findPrimaries(sources = sources, targets = targets))
+        val links = WireStoryGrouping.findPrimaries(sources = sources, targets = targets)
+        val linked = dao.setPrimaryItemIds(links)
+        // A copy that arrives after its story was read is read too
+        dao.markDuplicatesOfReadPrimariesRead(links.keys.toList())
         logDebug(LOG_TAG, "Linked $linked wire duplicates in feed $feedId")
         return linked
     }
@@ -233,13 +236,13 @@ class FeedItemStore(
         minReadTime: Instant,
         descending: Boolean,
         cursor: FeedItemCursor,
-    ) {
+    ) = markAsReadWithDuplicates { readTime ->
         val queryString = StringBuilder()
         val args = mutableListOf<Any?>()
 
         queryString.apply {
             append("UPDATE feed_items SET read_time = coalesce(read_time, ?), notified = 1\n").also {
-                args.add(Instant.now().toEpochMilli())
+                args.add(readTime.toEpochMilli())
             }
             append("WHERE id IN (\n")
 
@@ -297,8 +300,17 @@ class FeedItemStore(
         dao.markAsNotified(itemIds)
     }
 
-    suspend fun markAsRead(itemIds: List<Long>) {
-        dao.markAsRead(itemIds)
+    suspend fun markAsRead(itemIds: List<Long>) = markAsReadWithDuplicates { dao.markAsRead(itemIds, it) }
+
+    /**
+     * Runs a bulk mark-read with one read time, then marks read the wire-story
+     * duplicates of the items it marked: duplicates hidden by their primary, or in
+     * another feed or tag, are never in the bulk statement's own rows.
+     */
+    private suspend fun markAsReadWithDuplicates(markAsRead: suspend (readTime: Instant) -> Unit) {
+        val readTime = Instant.now()
+        markAsRead(readTime)
+        dao.markDuplicatesOfItemsReadAt(readTime)
     }
 
     /**
@@ -351,13 +363,9 @@ class FeedItemStore(
 
     suspend fun getArticleOpener(itemId: Long): String? = dao.getOpenArticleWith(itemId)
 
-    suspend fun markAllAsReadInFeed(feedId: Long) {
-        dao.markAllAsRead(feedId)
-    }
+    suspend fun markAllAsReadInFeed(feedId: Long) = markAsReadWithDuplicates { dao.markAllAsRead(feedId, it) }
 
-    suspend fun markAllAsReadInTag(tag: String) {
-        dao.markAllAsRead(tag)
-    }
+    suspend fun markAllAsReadInTag(tag: String) = markAsReadWithDuplicates { dao.markAllAsRead(tag, it) }
 
     suspend fun markAllAsRead() {
         dao.markAllAsRead()

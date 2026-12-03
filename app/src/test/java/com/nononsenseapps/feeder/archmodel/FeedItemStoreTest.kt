@@ -1,14 +1,20 @@
 package com.nononsenseapps.feeder.archmodel
 
+import com.nononsenseapps.feeder.db.room.AppDatabase
+import com.nononsenseapps.feeder.db.room.FeedItemCursor
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
+import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -37,8 +43,12 @@ class FeedItemStoreTest : DIAware {
     @MockK
     private lateinit var settingsStore: SettingsStore
 
+    @MockK
+    private lateinit var appDatabase: AppDatabase
+
     override val di by DI.lazy {
         bind<FeedItemDao>() with instance(dao)
+        bind<AppDatabase>() with instance(appDatabase)
         bind<SettingsStore>() with instance(settingsStore)
         bind<FeedItemStore>() with singleton { FeedItemStore(di) }
     }
@@ -144,25 +154,72 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
-    fun markAllAsReadInFeed() {
+    fun markAllAsReadInFeedMarksDuplicatesOfReadItemsRead() {
         runBlocking {
             store.markAllAsReadInFeed(5L)
         }
 
-        coVerify {
-            dao.markAllAsRead(5L, any())
+        val readTime = slot<Instant>()
+        coVerify { dao.markAllAsRead(5L, capture(readTime)) }
+        coVerifyOrder {
+            dao.markAllAsRead(5L, readTime.captured)
+            dao.markDuplicatesOfItemsReadAt(readTime.captured)
         }
     }
 
     @Test
-    fun markAllAsReadInTag() {
+    fun markAllAsReadInTagMarksDuplicatesOfReadItemsRead() {
         runBlocking {
             store.markAllAsReadInTag("sfz")
         }
 
-        coVerify {
-            dao.markAllAsRead("sfz", any())
+        val readTime = slot<Instant>()
+        coVerify { dao.markAllAsRead("sfz", capture(readTime)) }
+        coVerifyOrder {
+            dao.markAllAsRead("sfz", readTime.captured)
+            dao.markDuplicatesOfItemsReadAt(readTime.captured)
         }
+    }
+
+    @Test
+    fun markAsReadMarksDuplicatesOfReadItemsRead() {
+        runBlocking {
+            store.markAsRead(listOf(1L, 2L))
+        }
+
+        val readTime = slot<Instant>()
+        coVerify { dao.markAsRead(listOf(1L, 2L), capture(readTime)) }
+        coVerifyOrder {
+            dao.markAsRead(listOf(1L, 2L), readTime.captured)
+            dao.markDuplicatesOfItemsReadAt(readTime.captured)
+        }
+    }
+
+    @Test
+    fun markAsReadRawMarksDuplicatesOfReadItemsRead() {
+        val cursor =
+            object : FeedItemCursor {
+                override val primarySortTime = Instant.parse("2026-12-01T10:00:00Z")
+                override val pubDate = null
+                override val id = 7L
+            }
+        runBlocking {
+            store.markAsReadRaw(
+                feedId = ID_ALL_FEEDS,
+                tag = "",
+                filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true),
+                search = "",
+                minReadTime = Instant.EPOCH,
+                descending = true,
+                cursor = cursor,
+            )
+        }
+
+        val sqlArgs = slot<Array<Any?>>()
+        verify { appDatabase.openHelper.writableDatabase.execSQL(any(), capture(sqlArgs)) }
+        // The raw statement writes epoch millis, as Room's converter does
+        val readTime = sqlArgs.captured.first() as Long
+        coVerify { dao.markDuplicatesOfItemsReadAt(match { it.toEpochMilli() == readTime }) }
     }
 
     @Test
@@ -292,7 +349,11 @@ class FeedItemStoreTest : DIAware {
         val linked = runBlocking { store.linkWireDuplicatesInFeed(2L, Instant.parse("2026-12-01T12:00:00Z")) }
 
         assertEquals(1, linked)
-        coVerify { dao.setPrimaryItemIds(mapOf(5L to 3L)) }
+        coVerifyOrder {
+            dao.setPrimaryItemIds(mapOf(5L to 3L))
+            // A copy linked to a story that was already read is read too
+            dao.markDuplicatesOfReadPrimariesRead(listOf(5L))
+        }
     }
 
     @Test
