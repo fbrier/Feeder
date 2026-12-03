@@ -117,4 +117,4 @@ Phases go to the factory one at a time, each sliced into a few work items. Each 
 - [ ] Confirm: ignored sources apply in every profile (a bad site is bad everywhere), not per profile.
 - [ ] Confirm: the release is used as the F-Droid debug build on my phone, so `scripts/stats.sh` can read the app's data over `adb`. If you want a release build instead, the stats need an export the app writes.
 - [ ] Does Feeder already read the publisher that Google News names in each item? Settle in Phase 2 by checking a synced Google News item.
-- [ ] Should the instrumented migration tests also run in CI on an emulator? Today CI only compiles them. Settle after Phase 1 by timing an emulator job.
+- [x] Should the instrumented migration tests also run in CI on an emulator? Yes: the `instrumented-test` CI job runs the whole androidTest suite on the `pixel2api30` managed emulator on every pull request, in about 4 to 6 minutes.
