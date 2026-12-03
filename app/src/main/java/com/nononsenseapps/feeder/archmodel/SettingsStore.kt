@@ -526,6 +526,14 @@ class SettingsStore(
         sp.edit().putBoolean(PREF_BLOCKLIST_APPLY_TO_LINKS, value).apply()
     }
 
+    private val _groupWireStories = MutableStateFlow(sp.getBoolean(PREF_GROUP_WIRE_STORIES, true))
+    val groupWireStories: StateFlow<Boolean> = _groupWireStories.asStateFlow()
+
+    fun setGroupWireStories(value: Boolean) {
+        _groupWireStories.value = value
+        sp.edit().putBoolean(PREF_GROUP_WIRE_STORIES, value).apply()
+    }
+
     private val _syncFrequency by lazy {
         MutableStateFlow(
             syncFrequencyFromString(sp.getStringNonNull(PREF_SYNC_FREQ, "60")),
@@ -702,6 +710,11 @@ const val PREF_SWIPE_AS_READ = "pref_swipe_as_read"
  */
 const val PREF_BLOCKLIST_APPLY_TO_SUMMARIES = "pref_blocklist_apply_to_summaries"
 const val PREF_BLOCKLIST_APPLY_TO_LINKS = "pref_blocklist_apply_to_links"
+
+/**
+ * Wire-story grouping
+ */
+const val PREF_GROUP_WIRE_STORIES = "pref_group_wire_stories"
 
 /**
  * Sync settings

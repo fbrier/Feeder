@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RawQuery
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.nononsenseapps.feeder.db.COL_ID
@@ -574,12 +575,77 @@ interface FeedItemDao {
     @Query("SELECT id FROM feed_items")
     suspend fun getAllFeedItemIds(): List<Long>
 
+    @Query(
+        """
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date
+            FROM feed_items
+            WHERE feed_id = :feedId
+              AND primary_item_id IS NULL
+              AND block_time IS NULL
+              AND primary_sort_time >= :since
+        """,
+    )
+    suspend fun loadWireGroupingSources(
+        feedId: Long,
+        since: Instant,
+    ): List<GroupingCandidate>
+
+    @Query(
+        """
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date
+            FROM feed_items
+            WHERE feed_id IS NOT :feedId
+              AND primary_item_id IS NULL
+              AND block_time IS NULL
+              AND primary_sort_time >= :since
+        """,
+    )
+    suspend fun loadWireGroupingTargets(
+        feedId: Long,
+        since: Instant,
+    ): List<GroupingCandidate>
+
+    /**
+     * Links a duplicate to its primary, keeping groups one level deep: only an
+     * ungrouped item that nothing points at is linked, and only to a primary.
+     * Checked in the statement itself because feeds sync concurrently.
+     */
+    @Query(
+        """
+            UPDATE feed_items
+            SET primary_item_id = :primaryId
+            WHERE id = :id
+              AND primary_item_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM feed_items d WHERE d.primary_item_id = :id)
+              AND EXISTS (SELECT 1 FROM feed_items p WHERE p.id = :primaryId AND p.primary_item_id IS NULL)
+        """,
+    )
+    suspend fun setPrimaryItemId(
+        id: Long,
+        primaryId: Long,
+    ): Int
+
+    @Query("UPDATE feed_items SET primary_item_id = NULL WHERE primary_item_id IS NOT NULL")
+    suspend fun clearPrimaryItemIds()
+
+    @Transaction
+    suspend fun setPrimaryItemIds(links: Map<Long, Long>): Int = links.entries.sumOf { (id, primaryId) -> setPrimaryItemId(id = id, primaryId = primaryId) }
+
     companion object {
         // These are backed by a database index
         const val FEED_ITEM_LIST_SORT_ORDER_DESC =
             "primary_sort_time DESC, pub_date DESC, feed_items.id DESC"
         const val FEED_ITEM_LIST_SORT_ORDER_ASC =
             "primary_sort_time ASC, pub_date ASC, feed_items.id ASC"
+
+        // A wire-story duplicate is hidden from a list that also shows its primary.
+        // Both correlate on the outer query's feed_items row.
+        const val NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS =
+            "NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL)"
+        const val NOT_HIDDEN_BY_PRIMARY_IN_TAG =
+            "NOT EXISTS (SELECT 1 FROM feed_items p JOIN feeds pf ON p.feed_id = pf.id " +
+                "JOIN feeds f ON f.id = feed_items.feed_id " +
+                "WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND pf.tag IS f.tag)"
     }
 }
 

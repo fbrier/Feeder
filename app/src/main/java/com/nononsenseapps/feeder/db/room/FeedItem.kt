@@ -23,6 +23,7 @@ import com.nononsenseapps.feeder.db.COL_NOTIFIED
 import com.nononsenseapps.feeder.db.COL_PLAINSNIPPET
 import com.nononsenseapps.feeder.db.COL_PLAINTITLE
 import com.nononsenseapps.feeder.db.COL_PRIMARYSORTTIME
+import com.nononsenseapps.feeder.db.COL_PRIMARY_ITEM_ID
 import com.nononsenseapps.feeder.db.COL_PUBDATE
 import com.nononsenseapps.feeder.db.COL_READ_TIME
 import com.nononsenseapps.feeder.db.COL_TITLE
@@ -52,6 +53,7 @@ private val patternWhitespace = "\\s+".toRegex()
         Index(value = [COL_GUID, COL_FEEDID], unique = true),
         Index(value = [COL_FEEDID]),
         Index(value = [COL_BLOCK_TIME]),
+        Index(value = [COL_PRIMARY_ITEM_ID]),
         Index(
             name = "idx_feed_items_cursor",
             value = [COL_PRIMARYSORTTIME, COL_PUBDATE, COL_ID],
@@ -64,6 +66,14 @@ private val patternWhitespace = "\\s+".toRegex()
             parentColumns = [COL_ID],
             childColumns = [COL_FEEDID],
             onDelete = ForeignKey.CASCADE,
+        ),
+        // A wire-story duplicate points at its group's primary item. Deleting the
+        // primary (feed cleanup) ungroups the duplicate instead of deleting it.
+        ForeignKey(
+            entity = FeedItem::class,
+            parentColumns = [COL_ID],
+            childColumns = [COL_PRIMARY_ITEM_ID],
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
 )
@@ -122,6 +132,7 @@ data class FeedItem
         @ColumnInfo(name = COL_WORD_COUNT) var wordCount: Int = 0,
         @ColumnInfo(name = COL_WORD_COUNT_FULL) var wordCountFull: Int = 0,
         @ColumnInfo(name = COL_BLOCK_TIME) var blockTime: Instant? = null,
+        @ColumnInfo(name = COL_PRIMARY_ITEM_ID) var primaryItemId: Long? = null,
     ) : FeedItemForFetching,
         FeedItemCursor {
         constructor() : this(id = ID_UNSET)

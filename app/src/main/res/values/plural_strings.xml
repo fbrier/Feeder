@@ -32,6 +32,10 @@
     <item quantity="many">@string/many_words</item>
     <item quantity="other">@string/other_words</item>
   </plurals>
+  <plurals name="n_more_sources">
+    <item quantity="one">@string/one_more_source</item>
+    <item quantity="other">@string/other_more_sources</item>
+  </plurals>
   <plurals name="n_minutes">
     <item quantity="zero">@string/zero_minutes</item>
     <item quantity="one">@string/one_minute</item>

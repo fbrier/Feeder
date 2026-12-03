@@ -185,6 +185,8 @@ fun SettingsScreen(
             onApplyBlocklistToSummariesChange = settingsViewModel::setApplyBlocklistToSummaries,
             applyBlocklistToLinks = viewState.applyBlocklistToLinks,
             onApplyBlocklistToLinksChange = settingsViewModel::setApplyBlocklistToLinks,
+            groupWireStories = viewState.groupWireStories,
+            onGroupWireStoriesChange = settingsViewModel::setGroupWireStories,
             swipeAsReadValue = viewState.swipeAsRead,
             onSwipeAsReadOptionChange = settingsViewModel::setSwipeAsRead,
             syncOnStartupValue = viewState.syncOnResume,
@@ -291,6 +293,8 @@ private fun SettingsScreenPreview() {
             onApplyBlocklistToSummariesChange = {},
             applyBlocklistToLinks = false,
             onApplyBlocklistToLinksChange = {},
+            groupWireStories = true,
+            onGroupWireStoriesChange = {},
             swipeAsReadValue = SwipeAsRead.ONLY_FROM_END,
             onSwipeAsReadOptionChange = {},
             syncOnStartupValue = true,
@@ -384,6 +388,8 @@ fun SettingsList(
     onApplyBlocklistToSummariesChange: (Boolean) -> Unit,
     applyBlocklistToLinks: Boolean,
     onApplyBlocklistToLinksChange: (Boolean) -> Unit,
+    groupWireStories: Boolean,
+    onGroupWireStoriesChange: (Boolean) -> Unit,
     swipeAsReadValue: SwipeAsRead,
     onSwipeAsReadOptionChange: (SwipeAsRead) -> Unit,
     syncOnStartupValue: Boolean,
@@ -572,6 +578,13 @@ fun SettingsList(
                 title = stringResource(id = R.string.apply_blocklist_to_links),
                 checked = applyBlocklistToLinks,
                 onCheckedChange = onApplyBlocklistToLinksChange,
+            )
+
+            SwitchSetting(
+                title = stringResource(id = R.string.group_wire_stories),
+                description = stringResource(id = R.string.group_wire_stories_description),
+                checked = groupWireStories,
+                onCheckedChange = onGroupWireStoriesChange,
             )
         }
 

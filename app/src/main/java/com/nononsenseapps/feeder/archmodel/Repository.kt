@@ -254,6 +254,21 @@ class Repository(
         feedItemStore.setBlockStatusForNewInFeed(feedId, blockTime)
     }
 
+    suspend fun linkWireDuplicatesInFeed(feedId: Long): Int = feedItemStore.linkWireDuplicatesInFeed(feedId)
+
+    val groupWireStories: StateFlow<Boolean> = settingsStore.groupWireStories
+
+    /**
+     * Turning grouping off ungroups every story, so each copy shows again.
+     * Turning it back on regroups the last week's stories as feeds sync.
+     */
+    suspend fun setGroupWireStories(value: Boolean) {
+        settingsStore.setGroupWireStories(value)
+        if (!value) {
+            feedItemStore.clearWireStoryGroups()
+        }
+    }
+
     val currentSorting: StateFlow<SortingOptions> = settingsStore.currentSorting
 
     fun setCurrentSorting(value: SortingOptions) = settingsStore.setCurrentSorting(value)
