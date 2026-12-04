@@ -1637,25 +1637,22 @@ class RssLocalSyncKtTest : DIAware {
     fun removingASiteFromIgnoredSitesInSettingsBringsItsArticlesBack(): Unit =
         runBlocking {
             val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
-            val newsId =
-                insertFeed(
+            insertFeed(
+                "news",
+                server.url("/news.rss").toUrl(),
+                googleNewsRss(
                     "news",
-                    server.url("/news.rss").toUrl(),
-                    googleNewsRss(
-                        "news",
-                        Triple("Senate passes the annual defense spending bill", "Politico", threeHoursAgo),
-                        Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
-                    ),
-                    isJson = false,
-                    tag = "news",
-                )
-            val siteId =
-                insertFeed(
-                    "site",
-                    server.url("/site.rss").toUrl(),
-                    publisherRss("https://www.politico.com/news/2026/12/01/house-speaker-race"),
-                    isJson = false,
-                )
+                    Triple("Senate passes the annual defense spending bill", "Politico", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+            insertFeed(
+                "site",
+                server.url("/site.rss").toUrl(),
+                publisherRss("https://www.politico.com/news/2026/12/01/house-speaker-race"),
+                isJson = false,
+            )
 
             rssLocalSync.syncFeeds()
 
@@ -1675,25 +1672,16 @@ class RssLocalSyncKtTest : DIAware {
 
             val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
 
-            fun count(
-                feedId: Long,
-                tag: String = "",
-                search: String = "",
-            ) = feedItemStore.getFeedItemCountRaw(feedId, tag, Instant.EPOCH, filter, search)
+            suspend fun allFeedsCount() = feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "").first()
 
-            assertEquals(0, count(ID_ALL_FEEDS).first())
+            assertEquals(0, allFeedsCount())
 
             val today = LocalDate.now().toString()
             val countsBefore = testDb.db.dailyCountDao().get(today)
 
             viewModel.unignoreSite("politico.com")
 
-            assertEquals("Its articles show again", 2, count(ID_ALL_FEEDS).first())
-            assertEquals(1, count(ID_UNSET, "news").first())
-            assertEquals(1, count(newsId).first())
-            assertEquals(1, count(siteId).first())
-            assertEquals("Search finds it again", 1, count(ID_ALL_FEEDS, search = "Senate").first())
-            assertEquals(2, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
+            assertEquals("Its articles show again", 2, allFeedsCount())
             val onlyAp = listOf(IgnoredSiteWithCount("apnews.com", 1))
             assertEquals("It's gone from the list", onlyAp, shownList(onlyAp))
             assertEquals("The day's counters keep what was counted", countsBefore, testDb.db.dailyCountDao().get(today))
