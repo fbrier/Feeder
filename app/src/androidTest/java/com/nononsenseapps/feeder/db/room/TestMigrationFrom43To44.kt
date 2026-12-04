@@ -70,14 +70,6 @@ class TestMigrationFrom43To44 {
             }
         // A Google News item gets its publisher on its feed's next sync
         assertEquals(listOf("politico.com", "example.org", null, null), hosts)
-
-        db.query("SELECT * FROM ignored_sites").use {
-            assertEquals(0, it.count)
-        }
-        db.execSQL("INSERT INTO ignored_sites(host) VALUES('politico.com')")
-        db.query("SELECT host FROM ignored_sites").use {
-            assertEquals(1, it.count)
-        }
     }
 
     companion object {

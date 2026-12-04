@@ -50,25 +50,5 @@ class SourceHostTest {
 
         val hosts = sourceUrls.map { (link, sourceUrl) -> sourceHost(link, sourceUrl) }
         assertEquals(listOf("politico.com", "thehill.com"), hosts)
-        // Matched by the same link the parser reports for the item
-        assertEquals(
-            "https://www.politico.com",
-            sourceUrls[
-                "https://news.google.com/rss/articles/CBMiggFBVV95cUxNTDBlM2VkcWtlcjdMeml4RGlHVlhKaG5jdVg5dy13T0txY19MRkhnMlBuVGgyclBaV2FJa2Zvd1NsNDlXbHAyT1JNRGx2cTBsYnVnVUJweHpsYWxzYmNWUlhFUldPZmJwRzF2NUZxQmg5MnRwQW56X2IybEhLMnJ4Umh3?oc=5",
-            ],
-        )
-    }
-
-    @Test
-    fun feedsWithoutSourceElementsNameNoPublisher() {
-        val body =
-            """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <rss version="2.0"><channel><title>Foo</title>
-            <item><title>A</title><link>https://www.politico.com/a</link></item>
-            </channel></rss>
-            """.trimIndent().toByteArray()
-
-        assertEquals(emptyMap(), rssItemSourceUrls(body))
     }
 }

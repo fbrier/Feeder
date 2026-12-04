@@ -223,13 +223,8 @@ class WireStoryGroupingTest {
         assertEquals(emptyMap(), findPrimaries(listOf(source), listOf(primary)))
     }
 
-    /**
-     * A Google News item as Feeder stores it: the description is the headline
-     * linked to the article, then the source name.
-     */
     @Test
     fun hiddenPrimaryHandsItsStoryToTheFirstVisibleCopy() {
-        // Primary 1 is hidden; group 1 is {1, 2, 3, 4}
         val cases =
             listOf(
                 // Two visible copies: the lower id is promoted, the others follow it
@@ -269,6 +264,10 @@ class WireStoryGroupingTest {
         blocked: Boolean = false,
     ) = GroupMember(id = id, primaryItemId = primary, blocked = blocked)
 
+    /**
+     * A Google News item as Feeder stores it: the description is the headline
+     * linked to the article, then the source name.
+     */
     private fun googleNews(
         headline: String,
         source: String,
