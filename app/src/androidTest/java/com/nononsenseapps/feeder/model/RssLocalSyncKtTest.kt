@@ -1332,67 +1332,111 @@ class RssLocalSyncKtTest : DIAware {
         }
 
     @Test
-    fun googleNewsItemsListingEachOtherShowOnceWithCount(): Unit =
+    fun searchShowsWireStoryOnceWithCount(): Unit =
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
             val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
-            val topId =
+            val topicId =
                 insertFeed(
-                    "top",
-                    server.url("/top.rss").toUrl(),
+                    "topic",
+                    server.url("/topic.rss").toUrl(),
                     googleNewsRss(
-                        "top",
-                        Triple("Trump issues more than 60 pardons and commutations", "CBS News", sixHoursAgo),
-                        coverage = mapOf(0 to listOf("search0")),
+                        "topic",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
                     ),
                     isJson = false,
-                    tag = "news",
                 )
-            val searchId =
-                insertFeed(
+            insertFeed(
+                "search",
+                server.url("/search.rss").toUrl(),
+                googleNewsRss(
                     "search",
-                    server.url("/search.rss").toUrl(),
-                    googleNewsRss(
-                        "search",
-                        Triple("Trump grants pardons and commutations to more than 60 people", "The Guardian", threeHoursAgo),
-                        // Lists the CBS item, which doesn't list it back
-                        Triple("Trump Pardons Clean Air Act Violators, Drug Offenders", "The New York Times", threeHoursAgo),
-                        coverage = mapOf(0 to listOf("top0"), 1 to listOf("top0")),
-                    ),
-                    isJson = false,
-                    tag = "news",
-                )
+                    Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
 
             rssLocalSync.syncFeeds()
 
             val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
 
-            fun count(feedId: Long) = feedItemStore.getFeedItemCountRaw(feedId, "", Instant.EPOCH, filter, "")
+            suspend fun search(text: String): List<PreviewItem> {
+                val page =
+                    testDb.db
+                        .feedItemDao()
+                        .pagingPreviews(feedItemStore.feedItemsQuery(ID_ALL_FEEDS, "", Instant.EPOCH, true, filter, text))
+                        .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
+                return (page as PagingSource.LoadResult.Page).data
+            }
 
-            assertEquals("The story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
-            assertEquals("A single feed shows all its items", 1, count(topId).first())
-            assertEquals("A single feed shows all its items", 2, count(searchId).first())
+            fun count(text: String) = feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, text)
 
-            val withDuplicates =
-                feedItemStore
-                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
-                    .first()
-                    .filter { it.duplicateCount > 0 }
-            assertEquals(1, withDuplicates.size)
-            assertEquals(1, withDuplicates.single().duplicateCount)
-            assertEquals(
-                "The newly linked item counts as collapsed",
-                1,
-                testDb.db
-                    .dailyCountDao()
-                    .get(LocalDate.now().toString())
-                    ?.collapsed,
-            )
+            val story = search("interest rates")
+            assertEquals("The wire story shows once in search", 1, story.size)
+            assertEquals(1, story.single().duplicateCount)
+            assertEquals(topicId, story.single().feedId)
+            assertEquals("The count agrees with the list", 1, count("interest rates").first())
+
+            // Only the AP copy names AP News; its primary from Reuters doesn't match
+            val apNews = search("AP News")
+            assertEquals("A story found only through its duplicate still shows", 2, apNews.size)
+            assertTrue(apNews.any { it.plainTitle.startsWith("Fed") })
 
             val repository: Repository by instance()
             repository.setGroupWireStories(false)
 
-            assertEquals("Ungrouping shows every copy", 3, count(ID_ALL_FEEDS).first())
+            val ungrouped = search("interest rates")
+            assertEquals("Ungrouping shows every copy in search", 2, ungrouped.size)
+            assertTrue("Ungrouped copies carry no label", ungrouped.none { it.duplicateCount > 0 })
+            assertEquals(2, count("interest rates").first())
+        }
+
+    @Test
+    fun googleNewsItemsListingEachOtherShowOnceWithCount(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            insertFeed(
+                "top",
+                server.url("/top.rss").toUrl(),
+                googleNewsRss(
+                    "top",
+                    Triple("Trump issues more than 60 pardons and commutations", "CBS News", sixHoursAgo),
+                    coverage = mapOf(0 to listOf("search0")),
+                ),
+                isJson = false,
+            )
+            insertFeed(
+                "search",
+                server.url("/search.rss").toUrl(),
+                googleNewsRss(
+                    "search",
+                    Triple("Trump grants pardons and commutations to more than 60 people", "The Guardian", threeHoursAgo),
+                    // Two items from one cluster in the same feed
+                    Triple("Xbox Acquires Methodical Games to Develop New Halo Game", "Variety", threeHoursAgo),
+                    Triple("Xbox's next Halo game is being built by Fortnite and Call of Duty veterans", "The Verge", threeHoursAgo),
+                    coverage = mapOf(0 to listOf("top0"), 1 to listOf("search2"), 2 to listOf("search1")),
+                ),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+            assertEquals(
+                "Each story shows once in all feeds",
+                2,
+                feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "").first(),
+            )
+            assertEquals(
+                "Each story shows +1 source",
+                listOf(1, 1),
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
+                    .first()
+                    .map { it.duplicateCount },
+            )
         }
 
     @Test

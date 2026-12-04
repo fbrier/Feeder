@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ContentAlpha
 import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
@@ -193,6 +195,7 @@ fun RowScope.FeedItemText(
     showOnlyTitle: Boolean,
     showReadingTime: Boolean,
     modifier: Modifier = Modifier,
+    shortSourcesLabel: Boolean = false,
 ) {
     val snippetStyle = FeedListItemSnippetTextStyle()
     val joinedText =
@@ -235,6 +238,7 @@ fun RowScope.FeedItemText(
         Box {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
                         .fillMaxWidth(),
@@ -252,18 +256,7 @@ fun RowScope.FeedItemText(
                         )
                     }
                     if (item.duplicateCount > 0) {
-                        val moreSourcesText =
-                            pluralStringResource(id = R.plurals.n_more_sources, count = item.duplicateCount)
-                                .format(item.duplicateCount)
-                        WithBidiDeterminedLayoutDirection(paragraph = moreSourcesText) {
-                            Text(
-                                text = moreSourcesText,
-                                style = FeedListItemFeedTitleStyle(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip,
-                                modifier = Modifier,
-                            )
-                        }
+                        MoreSourcesBadge(count = item.duplicateCount, short = shortSourcesLabel)
                     }
                     WithBidiDeterminedLayoutDirection(paragraph = item.pubDate) {
                         Text(
@@ -422,6 +415,39 @@ fun RowScope.FeedItemText(
                 }
             }
         }
+    }
+}
+
+/**
+ * Marks a wire story that other feeds also carry, in the theme's accent colour.
+ * [short] drops the word "sources" for the tightest list style; screen readers
+ * still hear the full label.
+ */
+@Composable
+private fun MoreSourcesBadge(
+    count: Int,
+    short: Boolean,
+) {
+    val fullText = pluralStringResource(id = R.plurals.n_more_sources, count = count).format(count)
+    val text =
+        when (short) {
+            true -> stringResource(id = R.string.more_sources_short, count)
+            false -> fullText
+        }
+    WithBidiDeterminedLayoutDirection(paragraph = text) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            modifier =
+                Modifier
+                    .clearAndSetSemantics {
+                        testTag = "more_sources"
+                        contentDescription = fullText
+                    }.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
     }
 }
 

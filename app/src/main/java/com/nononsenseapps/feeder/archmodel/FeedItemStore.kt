@@ -153,28 +153,39 @@ class FeedItemStore(
                     jumpThreshold = 100,
                 ),
         ) {
-            val queryString = StringBuilder()
-            val args = mutableListOf<Any?>()
-
-            queryString.apply {
-                append("SELECT $PREVIEW_COLUMNS FROM feed_items\n")
-                append("LEFT JOIN feeds ON feed_items.feed_id = feeds.id\n")
-                append("WHERE\n")
-
-                rawQueryFilter(filter, search, args, minReadTime, feedId, tag)
-
-                when (newestFirst) {
-                    true -> append("ORDER BY $FEED_ITEM_LIST_SORT_ORDER_DESC\n")
-                    else -> append("ORDER BY $FEED_ITEM_LIST_SORT_ORDER_ASC\n")
-                }
-            }
-
-            dao.pagingPreviews(SimpleSQLiteQuery(queryString.toString(), args.toTypedArray()))
+            dao.pagingPreviews(feedItemsQuery(feedId, tag, minReadTime, newestFirst, filter, search))
         }.flow
             .map { pagingData ->
                 pagingData
                     .map { it.toFeedListItem(application) }
             }
+
+    internal fun feedItemsQuery(
+        feedId: Long,
+        tag: String,
+        minReadTime: Instant,
+        newestFirst: Boolean,
+        filter: FeedListFilter,
+        search: String,
+    ): SimpleSQLiteQuery {
+        val queryString = StringBuilder()
+        val args = mutableListOf<Any?>()
+
+        queryString.apply {
+            append("SELECT $PREVIEW_COLUMNS FROM feed_items\n")
+            append("LEFT JOIN feeds ON feed_items.feed_id = feeds.id\n")
+            append("WHERE\n")
+
+            rawQueryFilter(filter, search, args, minReadTime, feedId, tag)
+
+            when (newestFirst) {
+                true -> append("ORDER BY $FEED_ITEM_LIST_SORT_ORDER_DESC\n")
+                else -> append("ORDER BY $FEED_ITEM_LIST_SORT_ORDER_ASC\n")
+            }
+        }
+
+        return SimpleSQLiteQuery(queryString.toString(), args.toTypedArray())
+    }
 
     private fun StringBuilder.rawQueryFilter(
         filter: FeedListFilter,
@@ -185,14 +196,27 @@ class FeedItemStore(
         tag: String,
     ) {
         val onlySavedArticles = feedId == ID_SAVED_ARTICLES
+        // User probably means the literal characters
+        val searchLike =
+            "%" +
+                search
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_") + "%"
 
         // Always blocklist
         append("block_time is null\n")
-        // Wire-story duplicates are hidden where their primary is listed.
-        // A single feed never holds its own cross-feed duplicate, and search
-        // and saved articles show every copy.
+        // Wire-story duplicates are hidden where their primary is listed. Search
+        // hides a duplicate only when its primary also matches the search, so a
+        // story found only through one copy still shows. A single feed never
+        // holds its own cross-feed duplicate, and saved articles show every copy.
         when {
-            search.isNotEmpty() || onlySavedArticles || feedId > ID_UNSET -> {}
+            search.isNotEmpty() -> {
+                append("AND NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND ")
+                appendSearchMatch("p", searchLike, args)
+                append(")\n")
+            }
+            onlySavedArticles || feedId > ID_UNSET -> {}
             tag.isNotEmpty() -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_TAG\n")
             else -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS\n")
         }
@@ -219,21 +243,28 @@ class FeedItemStore(
 
         when {
             search.isNotEmpty() -> {
-                // User probably means the literal characters
-                val sanitizedSearch =
-                    search
-                        .replace("\\", "\\\\")
-                        .replace("%", "\\%")
-                        .replace("_", "\\_")
-                append("AND (\n")
-                append("plain_title LIKE ?\n").also { args.add("%$sanitizedSearch%") }
-                append("OR plain_snippet LIKE ?\n").also { args.add("%$sanitizedSearch%") }
-                append(")\n")
+                append("AND ")
+                appendSearchMatch("feed_items", searchLike, args)
+                append("\n")
             }
             onlySavedArticles -> append("AND bookmarked = 1\n")
             feedId > ID_UNSET -> append("AND feed_id IS ?\n").also { args.add(feedId) }
             tag.isNotEmpty() -> append("AND tag IS ?\n").also { args.add(tag) }
         }
+    }
+
+    /**
+     * What a search matches, for the row of [alias]. Adds its arguments in the
+     * order it writes them.
+     */
+    private fun StringBuilder.appendSearchMatch(
+        alias: String,
+        searchLike: String,
+        args: MutableList<Any?>,
+    ) {
+        append("($alias.plain_title LIKE ? OR $alias.plain_snippet LIKE ?)")
+        args.add(searchLike)
+        args.add(searchLike)
     }
 
     suspend fun markAsReadRaw(
