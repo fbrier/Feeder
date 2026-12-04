@@ -244,6 +244,39 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
+    fun searchTreatsPercentUnderscoreAndBackslashLiterally() {
+        val minReadTime = Instant.parse("2026-12-01T10:00:00Z")
+        val cases =
+            listOf(
+                "50%" to "%50\\%%",
+                "a_b" to "%a\\_b%",
+                "a\\b" to "%a\\\\b%",
+            )
+        for ((search, like) in cases) {
+            val query =
+                store.feedItemsQuery(
+                    feedId = ID_ALL_FEEDS,
+                    tag = "",
+                    minReadTime = minReadTime,
+                    newestFirst = true,
+                    filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = false),
+                    search = search,
+                )
+
+            for (alias in listOf("p", "feed_items")) {
+                for (column in listOf("plain_title", "plain_snippet")) {
+                    assertTrue("$alias.$column LIKE ? ESCAPE '\\'" in query.sql, query.sql)
+                }
+            }
+            assertEquals(
+                listOf(like, like, minReadTime.toEpochMilli(), like, like),
+                query.boundArgs(),
+                "Search for $search",
+            )
+        }
+    }
+
+    @Test
     fun savedArticlesShowEveryCopy() {
         val query =
             store.feedItemsQuery(
