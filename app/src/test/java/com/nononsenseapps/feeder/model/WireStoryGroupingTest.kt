@@ -2,13 +2,18 @@ package com.nononsenseapps.feeder.model
 
 import com.nononsenseapps.feeder.db.room.GroupMember
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
+import com.nononsenseapps.feeder.model.WireStoryGrouping.articleId
+import com.nononsenseapps.feeder.model.WireStoryGrouping.coverageArticleIds
 import com.nononsenseapps.feeder.model.WireStoryGrouping.findPrimaries
 import com.nononsenseapps.feeder.model.WireStoryGrouping.headlineKey
 import com.nononsenseapps.feeder.model.gofeed.FeederGoItem
 import com.nononsenseapps.feeder.model.gofeed.makeGoItem
+import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 import org.junit.Test
 import java.net.URL
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -224,6 +229,183 @@ class WireStoryGroupingTest {
     }
 
     @Test
+    fun articleIdIsTheGoogleNewsArticleWithoutQuery() {
+        val rows =
+            listOf(
+                "https://news.google.com/rss/articles/CBMia0FVX3lxTE5V?oc=5" to "CBMia0FVX3lxTE5V",
+                "https://news.google.com/rss/articles/CBMia0FVX3lxTE5V" to "CBMia0FVX3lxTE5V",
+                "http://news.google.com/rss/articles/CBMia0FVX3lxTE5V?oc=5&hl=en-US#top" to "CBMia0FVX3lxTE5V",
+                " https://news.google.com/rss/articles/CBMia0FVX3lxTE5V?oc=5 " to "CBMia0FVX3lxTE5V",
+                "https://news.google.com/articles/CBMia0FVX3lxTE5V?oc=5" to null,
+                "https://news.google.com/rss/articles/" to null,
+                "https://www.reuters.com/rss/articles/CBMia0FVX3lxTE5V" to null,
+                "https://www.cbsnews.com/news/trump-pardons-commutations/" to null,
+                "" to null,
+                null to null,
+            )
+        for ((link, id) in rows) {
+            assertEquals(id, articleId(link), "$link")
+        }
+    }
+
+    @Test
+    fun coverageArticleIdsListsTheDescriptionsGoogleNewsArticles() {
+        val rows =
+            listOf(
+                // Google's coverage list: the item itself first, then related coverage
+                "<ol><li><a href=\"https://news.google.com/rss/articles/CBMiaaa?oc=5\" target=\"_blank\">" +
+                    "Trump issues more than 60 pardons and commutations</a>&nbsp;&nbsp;<font color=\"#6f6f6f\">CBS News</font></li>" +
+                    "<li><a href=\"https://news.google.com/rss/articles/CBMibbb?oc=5\" target=\"_blank\">" +
+                    "Trump Pardons Clean Air Act Violators, Drug Offenders</a>&nbsp;&nbsp;<font color=\"#6f6f6f\">The New York Times</font></li>" +
+                    "<li><a href=\"https://news.google.com/rss/articles/CBMiaaa?oc=5\" target=\"_blank\">" +
+                    "Trump issues more than 60 pardons and commutations</a>&nbsp;&nbsp;<font color=\"#6f6f6f\">CBS News</font></li></ol>"
+                    to "CBMiaaa CBMibbb",
+                // An item without related coverage
+                "<a href=\"https://news.google.com/rss/articles/CBMiaaa?oc=5\" target=\"_blank\">Headline</a>" +
+                    "&nbsp;&nbsp;<font color=\"#6f6f6f\">Reuters</font>" to "CBMiaaa",
+                // Not Google News
+                "<p>Read <a href=\"https://www.reuters.com/world/\">more</a></p>" to null,
+                "" to null,
+            )
+        for ((html, ids) in rows) {
+            assertEquals(ids, coverageArticleIds(html), html)
+        }
+    }
+
+    @Test
+    fun googleNewsItemsThatListEachOtherAreOneStory() {
+        val items = fixtureItems()
+        val links = findPrimaries(items, items)
+
+        // Real pairs from the captured feeds: different headlines, each listing the other
+        val cbs = items.byTitle("Trump issues more than 60 pardons and commutations - CBS News")
+        val guardian = items.byTitle("Trump grants pardons and commutations to more than 60 people - The Guardian")
+        assertEquals(cbs.id, links[guardian.id], "Pardons story across Top stories and U.S.")
+        val verge = items.byTitle("Xbox’s next Halo game is being built by Fortnite and Call of Duty veterans - The Verge")
+        val variety = items.byTitle("Xbox Acquires Methodical Games to Develop New ‘Halo’ Game; Halo Studios to Continue Work on Current Titles - Variety")
+        assertEquals(verge.id, links[variety.id], "Halo story across Top stories and Technology")
+        // They share "google" only once the possessive 's of "Google’s" is dropped
+        val techCrunch = items.byTitle("Google’s newest app is a collaborative game builder, Pillowfort - TechCrunch")
+        val vergeGoogle = items.byTitle("Google has a new game-making tool for ‘co-creation’ with AI - The Verge")
+        assertEquals(techCrunch.id, links[vergeGoogle.id], "Google game builder across Top stories and Technology")
+
+        // The same pair in one feed, as Top stories often carries two items from one cluster
+        val sameFeed = listOf(cbs, guardian.copy(feedId = cbs.feedId))
+        assertEquals(mapOf(guardian.id to cbs.id), findPrimaries(sameFeed, sameFeed))
+    }
+
+    @Test
+    fun googleNewsItemsListedOneWayOrWithFewSharedWordsStayApart() {
+        val items = fixtureItems()
+
+        // The pardons pair shares four words, but with the CBS article removed from
+        // the Guardian's coverage list (an edit) only CBS lists the Guardian
+        val cbs = items.byTitle("Trump issues more than 60 pardons and commutations - CBS News")
+        val guardian = items.byTitle("Trump grants pardons and commutations to more than 60 people - The Guardian")
+        val oneWay =
+            guardian.copy(
+                coverageArticleIds =
+                    guardian.coverageArticleIds!!
+                        .split(' ')
+                        .filter { it != articleId(cbs.link) }
+                        .joinToString(" "),
+            )
+        assertTrue(oneWay.listedBy(cbs) && !cbs.listedBy(oneWay))
+        assertEquals(emptyMap(), findPrimaries(listOf(oneWay), listOf(cbs)))
+        assertEquals(emptyMap(), findPrimaries(listOf(cbs.copy(id = oneWay.id + 1)), listOf(oneWay)))
+
+        // They list each other, but with "Google" edited out of The Verge's headline
+        // they share only "game"
+        val techCrunch = items.byTitle("Google’s newest app is a collaborative game builder, Pillowfort - TechCrunch")
+        val verge = items.byTitle("Google has a new game-making tool for ‘co-creation’ with AI - The Verge")
+        val fewShared =
+            verge.copy(
+                title = verge.title.replace("Google has", "Alphabet has"),
+                snippet = verge.snippet.replace("Google has", "Alphabet has"),
+            )
+        assertTrue(fewShared.listedBy(techCrunch) && techCrunch.listedBy(fewShared))
+        assertEquals(emptyMap(), findPrimaries(listOf(fewShared), listOf(techCrunch)))
+    }
+
+    @Test
+    fun googleNewsCoverageNeverChainsThroughAThirdItem() {
+        val items = fixtureItems()
+        val verge = items.byTitle("Xbox’s next Halo game is being built by Fortnite and Call of Duty veterans - The Verge")
+        val variety = items.byTitle("Xbox Acquires Methodical Games to Develop New ‘Halo’ Game; Halo Studios to Continue Work on Current Titles - Variety")
+        val xboxWire = items.byTitle("State of Decay 3 is Coming to XBOX PC Game Preview on March 2, 2027 - XBOX Wire")
+        // The capture has no real chain, so Variety's and XBOX Wire's coverage lists
+        // are edited to list each other. The Verge's and XBOX Wire's don't. XBOX
+        // Wire's headline is edited too, to share "halo" and "game" with The Verge's,
+        // so only the missing listing keeps them apart.
+        val a = verge
+        val b = variety.copy(coverageArticleIds = "${variety.coverageArticleIds} ${articleId(xboxWire.link)}")
+        val c =
+            xboxWire.copy(
+                title = xboxWire.title.replace("State of Decay 3", "Halo Infinite"),
+                snippet = xboxWire.snippet.replace("State of Decay 3", "Halo Infinite"),
+                coverageArticleIds = "${xboxWire.coverageArticleIds} ${articleId(variety.link)}",
+            )
+        assertTrue(b.listedBy(a) && a.listedBy(b) && c.listedBy(b) && b.listedBy(c))
+        assertTrue(!c.listedBy(a) && !a.listedBy(c))
+
+        // B ungrouped: C groups under B, the item it matched, never under A
+        val ungrouped = listOf(a, b, c)
+        assertEquals(mapOf(b.id to a.id, c.id to b.id), findPrimaries(ungrouped, ungrouped))
+        // B already grouped under A, so no longer a target: C stays apart
+        assertEquals(emptyMap(), findPrimaries(listOf(c), listOf(a)))
+    }
+
+    @Test
+    fun googleNewsCoverageMatchesStayWithinTheWindow() {
+        val items = fixtureItems()
+        val cbs = items.byTitle("Trump issues more than 60 pardons and commutations - CBS News")
+        val guardian = items.byTitle("Trump grants pardons and commutations to more than 60 people - The Guardian")
+        val muchLater = guardian.copy(pubDate = cbs.pubDate!!.plusHours(48).plusSeconds(1))
+        assertEquals(emptyMap(), findPrimaries(listOf(muchLater), listOf(cbs)))
+        // Never under a later item
+        assertEquals(emptyMap(), findPrimaries(listOf(cbs), listOf(guardian)))
+    }
+
+    /**
+     * The items of three Google News feeds captured on 2026-12-03 (Top stories,
+     * Technology and U.S.), as sync stores them: ids in file order, one feed
+     * per file.
+     */
+    private fun fixtureItems(): List<GroupingCandidate> {
+        var id = 0L
+        return listOf("google_news_top.xml", "google_news_tech.xml", "google_news_us.xml").flatMapIndexed { feed, file ->
+            val xml = Jsoup.parse(javaClass.getResourceAsStream(file)!!, "UTF-8", "", Parser.xmlParser())
+            xml.select("item").map { item ->
+                val description = item.selectFirst("description")!!.text()
+                val link = item.selectFirst("link")!!.text()
+                val goItem =
+                    FeederGoItem(
+                        goItem = makeGoItem(title = item.selectFirst("title")!!.text(), description = description, link = link),
+                        feedAuthor = null,
+                        feedBaseUrl = URL("https://news.google.com/rss"),
+                    )
+                GroupingCandidate(
+                    id = ++id,
+                    feedId = feed + 1L,
+                    title = goItem.title!!,
+                    snippet = goItem.snippet,
+                    pubDate = ZonedDateTime.parse(item.selectFirst("pubDate")!!.text(), DateTimeFormatter.RFC_1123_DATE_TIME),
+                    link = link,
+                    coverageArticleIds = coverageArticleIds(description),
+                )
+            }
+        }
+    }
+
+    private fun List<GroupingCandidate>.byTitle(title: String) = single { it.title == title }
+
+    private fun GroupingCandidate.listedBy(other: GroupingCandidate) =
+        other.coverageArticleIds
+            .orEmpty()
+            .split(' ')
+            .contains(articleId(link))
+
+    @Test
     fun hiddenPrimaryHandsItsStoryToTheFirstVisibleCopy() {
         val cases =
             listOf(
@@ -300,7 +482,15 @@ class WireStoryGroupingTest {
         pubDate: ZonedDateTime? = T0,
     ): GroupingCandidate {
         val (title, snippet) = googleNews(headline, source)
-        return GroupingCandidate(id = id, feedId = feedId, title = title, snippet = snippet, pubDate = pubDate)
+        return GroupingCandidate(
+            id = id,
+            feedId = feedId,
+            title = title,
+            snippet = snippet,
+            pubDate = pubDate,
+            link = null,
+            coverageArticleIds = null,
+        )
     }
 
     companion object {

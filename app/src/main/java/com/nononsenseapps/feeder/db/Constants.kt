@@ -60,6 +60,7 @@ const val COL_ALLOW_RULES = "allow_rules"
 const val COL_TRUST_ALL_CERTIFICATES = "trust_all_certificates"
 const val COL_PRIMARY_ITEM_ID = "primary_item_id"
 const val COL_SOURCE_HOST = "source_host"
+const val COL_COVERAGE_ARTICLE_IDS = "coverage_article_ids"
 
 // year 5000
 val FAR_FUTURE = Instant.ofEpochSecond(95635369646)

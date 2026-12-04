@@ -57,7 +57,7 @@ private const val LOG_TAG = "FEEDER_APPDB"
     views = [
         FeedsWithItemsForNavDrawer::class,
     ],
-    version = 44,
+    version = 45,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -148,6 +148,7 @@ fun getAllMigrations(di: DI) =
         MIGRATION_41_42,
         MIGRATION_42_43,
         MIGRATION_43_44,
+        MIGRATION_44_45,
     )
 
 /*
@@ -308,6 +309,17 @@ object MIGRATION_43_44 : Migration(43, 44) {
                 }
             }
         }
+    }
+}
+
+@Suppress("ClassName")
+object MIGRATION_44_45 : Migration(44, 45) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            ALTER TABLE feed_items ADD COLUMN coverage_article_ids TEXT DEFAULT NULL
+            """.trimIndent(),
+        )
     }
 }
 
