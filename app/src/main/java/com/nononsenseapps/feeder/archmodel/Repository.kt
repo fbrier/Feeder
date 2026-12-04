@@ -248,6 +248,18 @@ class Repository(
         runOnceBlocklistUpdate(di)
     }
 
+    /** Hides every current and future article from [host], in every feed. Nothing is deleted. */
+    suspend fun ignoreSite(host: String) {
+        settingsStore.addIgnoredSite(host)
+        feedItemStore.refreshBlockStatusForHost(host)
+    }
+
+    /** Brings back the articles from [host] that only ignoring it hid. */
+    suspend fun unignoreSite(host: String) {
+        settingsStore.removeIgnoredSite(host)
+        feedItemStore.refreshBlockStatusForHost(host)
+    }
+
     suspend fun setBlockStatusForNewInFeed(
         feedId: Long,
         blockTime: Instant,
@@ -1020,6 +1032,7 @@ data class Article(
     val wordCountFull: Int = item?.wordCountFull ?: 0
     val image: ThumbnailImage? = item?.thumbnailImage
     val isUnread: Boolean = item?.readTime == null
+    val sourceHost: String? = item?.sourceHost
 }
 
 enum class TextToDisplay {

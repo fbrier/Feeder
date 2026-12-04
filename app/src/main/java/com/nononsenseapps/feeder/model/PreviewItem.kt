@@ -7,6 +7,7 @@ import com.nononsenseapps.feeder.db.COL_FULLTEXT_BY_DEFAULT
 import com.nononsenseapps.feeder.db.COL_IMAGEURL
 import com.nononsenseapps.feeder.db.COL_PRIMARYSORTTIME
 import com.nononsenseapps.feeder.db.COL_READ_TIME
+import com.nononsenseapps.feeder.db.COL_SOURCE_HOST
 import com.nononsenseapps.feeder.db.COL_WORD_COUNT
 import com.nononsenseapps.feeder.db.COL_WORD_COUNT_FULL
 import com.nononsenseapps.feeder.db.room.ID_UNSET
@@ -22,7 +23,7 @@ const val PREVIEW_COLUMNS = """
     feeds.custom_title as feed_customtitle, feeds.url AS feed_url,
     feeds.open_articles_with AS feed_open_articles_with, bookmarked,
     feeds.image_url as feed_image_url, primary_sort_time, word_count, word_count_full,
-    feeds.fulltext_by_default as fulltext_by_default,
+    feeds.fulltext_by_default as fulltext_by_default, source_host,
     (SELECT count(*) FROM feed_items d WHERE d.primary_item_id = feed_items.id AND d.block_time IS NULL) AS duplicate_count
 """
 
@@ -52,6 +53,7 @@ data class PreviewItem
         @ColumnInfo(name = COL_WORD_COUNT_FULL) var wordCountFull: Int = 0,
         @ColumnInfo(name = COL_FULLTEXT_BY_DEFAULT) var fullTextByDefault: Boolean = false,
         @ColumnInfo(name = "duplicate_count") var duplicateCount: Int = 0,
+        @ColumnInfo(name = COL_SOURCE_HOST) var sourceHost: String? = null,
     ) {
         constructor() : this(id = ID_UNSET)
 

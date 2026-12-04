@@ -61,6 +61,10 @@ sealed interface FeedItemEvent {
 
     data object ShareItem : FeedItemEvent
 
+    data class IgnoreSource(
+        val host: String,
+    ) : FeedItemEvent
+
     data object ToggleBookmarked : FeedItemEvent
 
     data object DismissDropdown : FeedItemEvent
@@ -186,6 +190,7 @@ private fun FeedItemTitle(
                 onMarkAboveAsRead = { onEvent(FeedItemEvent.MarkAboveAsRead) },
                 onMarkBelowAsRead = { onEvent(FeedItemEvent.MarkBelowAsRead) },
                 onShareItem = { onEvent(FeedItemEvent.ShareItem) },
+                onIgnoreSource = { host -> onEvent(FeedItemEvent.IgnoreSource(host)) },
                 onToggleBookmark = { onEvent(FeedItemEvent.ToggleBookmarked) },
                 dropDownMenuExpanded = state.dropDownMenuExpanded,
                 onDismissDropdown = { onEvent(FeedItemEvent.DismissDropdown) },

@@ -187,6 +187,10 @@ class FeedViewModel(
         repository.setBookmarked(itemId, bookmarked)
     }
 
+    suspend fun ignoreSite(host: String) = repository.ignoreSite(host)
+
+    suspend fun unignoreSite(host: String) = repository.unignoreSite(host)
+
     fun requestImmediateSyncOfCurrentFeedOrTag() {
         val (feedId, feedTag) = repository.currentFeedAndTag.value
         runOnceRssSync(

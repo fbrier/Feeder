@@ -15,4 +15,6 @@ data class ParsedArticle(
     val tags: List<String>? = null,
     val attachments: List<ParsedEnclosure>? = null,
     val hasFeedImage: Boolean = false,
+    // The publisher an RSS item names in <source url="...">, as Google News items do
+    val source_url: String? = null,
 )

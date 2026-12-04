@@ -1,5 +1,6 @@
 package com.nononsenseapps.feeder.model
 
+import com.nononsenseapps.feeder.db.room.GroupMember
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
 import java.time.Duration
 import java.util.Locale
@@ -76,6 +77,27 @@ object WireStoryGrouping {
             }
         }
     }
+
+    /**
+     * When a group's primary is hidden, its lowest-id copy that isn't becomes the
+     * primary, so the story still shows once, counting only its visible copies.
+     *
+     * Maps each member to move to its new primary: the promoted copy to null,
+     * first, then every other member of its group, the old primary included.
+     * Groups whose primary is visible, or whose every copy is hidden, stay as
+     * they are.
+     */
+    fun promotions(members: List<GroupMember>): Map<Long, Long?> =
+        buildMap {
+            for ((primaryId, group) in members.groupBy { it.primaryItemId ?: it.id }) {
+                if (group.none { it.id == primaryId && it.blocked }) continue
+                val promoted = group.filter { !it.blocked }.minByOrNull { it.id } ?: continue
+                put(promoted.id, null)
+                for (member in group) {
+                    if (member.id != promoted.id) put(member.id, promoted.id)
+                }
+            }
+        }
 
     private fun normalize(text: String): String =
         text

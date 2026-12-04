@@ -116,5 +116,5 @@ Phases go to the factory one at a time, each sliced into a few work items. Each 
 - [ ] Confirm: a story counts as a duplicate when its headline matches after removing case, punctuation and the trailing " - Source name", within 48 hours. Settle by looking at the Phase 1 test pairs and a week of real groups.
 - [ ] Confirm: ignored sources apply in every profile (a bad site is bad everywhere), not per profile.
 - [ ] Confirm: the release is used as the F-Droid debug build on my phone, so `scripts/stats.sh` can read the app's data over `adb`. If you want a release build instead, the stats need an export the app writes.
-- [ ] Does Feeder already read the publisher that Google News names in each item? Settle in Phase 2 by checking a synced Google News item.
+- [x] Does Feeder already read the publisher that Google News names in each item? No: its feed parser (gofeed) drops the `<source>` element. Phase 2 reads it with a second pass over the feed (jsoup) and stores each item's site.
 - [x] Should the instrumented migration tests also run in CI on an emulator? Yes: the `instrumented-test` CI job runs the whole androidTest suite on the `pixel2api30` managed emulator on every pull request, in about 4 to 6 minutes.

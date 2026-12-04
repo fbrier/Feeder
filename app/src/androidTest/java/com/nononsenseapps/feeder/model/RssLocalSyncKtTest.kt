@@ -1533,6 +1533,149 @@ class RssLocalSyncKtTest : DIAware {
             assertEquals("A sync with nothing new adds nothing", counts, testDb.db.dailyCountDao().get(today))
         }
 
+    @Test
+    fun ignoringASiteHidesItsArticlesInEveryFeedUntilUndone(): Unit =
+        runBlocking {
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val newsUrl = server.url("/news.rss").toUrl()
+            val newsId =
+                insertFeed(
+                    "news",
+                    newsUrl,
+                    googleNewsRss(
+                        "news",
+                        Triple("Senate passes the annual defense spending bill", "Politico", threeHoursAgo),
+                        Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                    ),
+                    isJson = false,
+                    tag = "news",
+                )
+            val siteUrl = server.url("/site.rss").toUrl()
+            val siteId =
+                insertFeed(
+                    "site",
+                    siteUrl,
+                    publisherRss("https://www.politico.com/news/2026/12/01/house-speaker-race"),
+                    isJson = false,
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            fun count(
+                feedId: Long,
+                tag: String = "",
+                search: String = "",
+            ) = feedItemStore.getFeedItemCountRaw(feedId, tag, Instant.EPOCH, filter, search)
+
+            assertEquals(3, count(ID_ALL_FEEDS).first())
+
+            val repository: Repository by instance()
+            repository.ignoreSite("politico.com")
+
+            assertEquals("Only the other site's article shows", 1, count(ID_ALL_FEEDS).first())
+            assertEquals(1, count(ID_UNSET, "news").first())
+            assertEquals(1, count(newsId).first())
+            assertEquals(0, count(siteId).first())
+            assertEquals("Search doesn't find it", 0, count(ID_ALL_FEEDS, search = "Senate").first())
+            assertEquals(1, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
+
+            val dao = testDb.db.feedItemDao()
+
+            suspend fun items() = listOf(newsId, siteId).flatMap { dao.loadFeedItemsInFeedDescDoNotUseInProd(it) }
+            assertEquals("Nothing is deleted", 3, items().size)
+            assertEquals(
+                "The Google News item is from the publisher it names",
+                listOf("politico.com", "politico.com"),
+                items().filter { it.blockTime != null }.map { it.sourceHost },
+            )
+
+            val today = LocalDate.now().toString()
+            val hiddenBefore =
+                testDb.db
+                    .dailyCountDao()
+                    .get(today)!!
+                    .hidden
+            responses[newsUrl]!!.setBody(
+                googleNewsRss(
+                    "news",
+                    Triple("Senate passes the annual defense spending bill", "Politico", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                    Triple("Governors split over new tariff plan", "Politico", threeHoursAgo),
+                ),
+            )
+            responses[siteUrl]!!.setBody(
+                publisherRss(
+                    "https://www.politico.com/news/2026/12/01/house-speaker-race",
+                    "https://www.politico.com/news/2026/12/02/budget-deal",
+                ),
+            )
+            rssLocalSync.syncFeeds(debugReallyForceNetwork = true)
+
+            assertEquals("New articles from the site arrive hidden", 1, count(ID_ALL_FEEDS).first())
+            assertEquals(5, items().size)
+            assertEquals(
+                "Each new hidden article counts once",
+                hiddenBefore + 2,
+                testDb.db
+                    .dailyCountDao()
+                    .get(today)!!
+                    .hidden,
+            )
+
+            repository.unignoreSite("politico.com")
+
+            assertEquals("Removing the site brings every article back", 5, count(ID_ALL_FEEDS).first())
+            assertTrue(items().all { it.blockTime == null })
+        }
+
+    @Test
+    fun ignoringTheWireStorysPrimaryShowsTheNextCopy(): Unit =
+        runBlocking {
+            val headline = "Fed holds interest rates steady, signals two cuts later this year"
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            // Synced one at a time, so the Politico copy is stored first and is the primary
+            val feedIds =
+                listOf("Politico", "AP News", "Reuters").map { source ->
+                    val name = source.filter { it.isLetter() }.lowercase()
+                    insertFeed(name, server.url("/$name.rss").toUrl(), googleNewsRss(name, Triple(headline, source, sixHoursAgo)), isJson = false)
+                        .also { rssLocalSync.syncFeeds(feedId = it) }
+                }
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            suspend fun storiesInAllFeeds() = feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "").first()
+
+            suspend fun grouped() =
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
+                    .first()
+                    .filter { it.duplicateCount > 0 }
+
+            assertEquals(1, storiesInAllFeeds())
+            assertEquals(
+                feedIds.first(),
+                testDb.db
+                    .feedItemDao()
+                    .loadFeedItem(grouped().single().id)!!
+                    .feedId,
+            )
+
+            val repository: Repository by instance()
+            repository.ignoreSite("politico.com")
+
+            assertEquals("The story still shows once", 1, storiesInAllFeeds())
+            val shown = grouped().single()
+            assertEquals("The next copy shows instead", "apnews.com", shown.sourceHost)
+            assertEquals("Counting only the copy that isn't ignored", 1, shown.duplicateCount)
+
+            repository.ignoreSite("apnews.com")
+            repository.ignoreSite("reuters.com")
+
+            assertEquals("Every copy ignored: the story is gone", 0, storiesInAllFeeds())
+        }
+
     private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
         val page =
             testDb.db
@@ -1545,6 +1688,7 @@ class RssLocalSyncKtTest : DIAware {
     /**
      * A Google News RSS feed: each title ends in " - Source", and each
      * description is the headline linked to the article, then the source.
+     * Each item names its source's site as www.<source>.com.
      */
     private fun googleNewsRss(
         name: String,
@@ -1561,12 +1705,28 @@ class RssLocalSyncKtTest : DIAware {
                       <guid isPermaLink="false">$name$index</guid>
                       <pubDate>${DateTimeFormatter.RFC_1123_DATE_TIME.format(published.atZone(ZoneOffset.UTC))}</pubDate>
                       <description>&lt;a href="$link" target="_blank"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;$source&lt;/font&gt;</description>
-                      <source url="https://$name.example">$source</source>
+                      <source url="https://www.${source.lowercase().filter { it.isLetterOrDigit() }}.com">$source</source>
                     </item>
                     """.trimIndent()
                 }.joinToString("\n")
         return "<rss version=\"2.0\"><channel><title>$name - Google News</title>" +
             "<link>https://news.google.com</link>\n$rssItems\n</channel></rss>"
+    }
+
+    /** A publisher's own RSS feed, one item per link. */
+    private fun publisherRss(vararg links: String): String {
+        val items =
+            links.joinToString("\n") { link ->
+                """
+                <item>
+                  <title>${link.substringAfterLast('/').replace('-', ' ')} on the publisher's site</title>
+                  <link>$link</link>
+                  <description>From the publisher's own feed</description>
+                </item>
+                """.trimIndent()
+            }
+        return "<rss version=\"2.0\"><channel><title>Publisher</title>" +
+            "<link>https://www.politico.com</link>\n$items\n</channel></rss>"
     }
 
     private fun fooRss(itemsCount: Int = 1): String {

@@ -11,6 +11,7 @@ import androidx.core.content.getSystemService
 import com.nononsenseapps.feeder.archmodel.Repository
 import com.nononsenseapps.feeder.archmodel.SettingsStore
 import com.nononsenseapps.feeder.db.room.BlocklistDao
+import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.ID_UNSET
 import com.nononsenseapps.feeder.ui.ARG_FEED_ID
 import com.nononsenseapps.feeder.ui.ARG_ONLY_NEW
@@ -29,6 +30,7 @@ class BlocklistUpdateJob(
     override val di: DI by closestDI(context)
 
     private val blocklistDao: BlocklistDao by instance()
+    private val feedItemDao: FeedItemDao by instance()
     private val settingsStore: SettingsStore by instance()
 
     override val jobId: Int = params.jobId
@@ -46,6 +48,7 @@ class BlocklistUpdateJob(
             onlyNew -> blocklistDao.setItemBlockStatusWhereNull(Instant.now(), applyToSummaries, applyToLinks)
             else -> blocklistDao.setItemBlockStatus(Instant.now(), applyToSummaries, applyToLinks)
         }
+        feedItemDao.promoteCopiesOfHiddenPrimaries()
 
         logDebug(LOG_TAG, "Work done!")
     }
