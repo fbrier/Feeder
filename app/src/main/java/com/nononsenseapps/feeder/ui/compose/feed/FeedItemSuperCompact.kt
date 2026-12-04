@@ -68,6 +68,7 @@ fun FeedItemSuperCompact(
                 maxLines = maxLines,
                 showOnlyTitle = showOnlyTitle,
                 showReadingTime = showReadingTime,
+                shortSourcesLabel = true,
             )
         }
     }
@@ -133,6 +134,7 @@ private fun PreviewUnread() {
                     primarySortTime = Instant.EPOCH,
                     rawPubDate = null,
                     wordCount = 900,
+                    duplicateCount = 2,
                 ),
             onOpenFeedItemInReader = {},
             onOpenFeedItemInCustomTab = {},

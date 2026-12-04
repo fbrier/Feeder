@@ -259,6 +259,7 @@ private fun Preview() {
                             primarySortTime = Instant.EPOCH,
                             rawPubDate = null,
                             wordCount = 0,
+                            duplicateCount = 2,
                         ),
                 ),
         )

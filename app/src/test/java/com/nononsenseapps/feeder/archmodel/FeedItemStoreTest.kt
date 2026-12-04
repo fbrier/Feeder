@@ -1,5 +1,7 @@
 package com.nononsenseapps.feeder.archmodel
 
+import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.sqlite.db.SupportSQLiteProgram
 import com.nononsenseapps.feeder.db.room.AppDatabase
 import com.nononsenseapps.feeder.db.room.FeedItemCursor
 import com.nononsenseapps.feeder.db.room.FeedItemDao
@@ -7,6 +9,7 @@ import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
+import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -33,6 +36,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -218,6 +222,43 @@ class FeedItemStoreTest : DIAware {
     }
 
     @Test
+    fun searchHidesDuplicateOnlyWhenItsPrimaryAlsoMatches() {
+        val minReadTime = Instant.parse("2026-12-01T10:00:00Z")
+        val query =
+            store.feedItemsQuery(
+                feedId = ID_ALL_FEEDS,
+                tag = "",
+                minReadTime = minReadTime,
+                newestFirst = true,
+                filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = false),
+                search = "fed",
+            )
+
+        assertTrue("p.plain_title LIKE ?" in query.sql, query.sql)
+        assertTrue("feed_items.plain_title LIKE ?" in query.sql, query.sql)
+        assertEquals(
+            listOf("%fed%", "%fed%", minReadTime.toEpochMilli(), "%fed%", "%fed%"),
+            query.boundArgs(),
+            "The primary's search arguments, then the read window, then the row's own",
+        )
+    }
+
+    @Test
+    fun savedArticlesShowEveryCopy() {
+        val query =
+            store.feedItemsQuery(
+                feedId = ID_SAVED_ARTICLES,
+                tag = "",
+                minReadTime = Instant.EPOCH,
+                newestFirst = true,
+                filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true),
+                search = "",
+            )
+
+        assertFalse("= feed_items.primary_item_id" in query.sql, query.sql)
+    }
+
+    @Test
     fun markAllAsRead() {
         runBlocking {
             store.markAllAsRead()
@@ -362,6 +403,50 @@ class FeedItemStoreTest : DIAware {
             dao.loadWireGroupingSources(any(), any())
             dao.setPrimaryItemIds(any())
         }
+    }
+
+    private fun SimpleSQLiteQuery.boundArgs(): List<Any?> {
+        val bound = sortedMapOf<Int, Any?>()
+        bindTo(
+            object : SupportSQLiteProgram {
+                override fun bindNull(index: Int) {
+                    bound[index] = null
+                }
+
+                override fun bindLong(
+                    index: Int,
+                    value: Long,
+                ) {
+                    bound[index] = value
+                }
+
+                override fun bindDouble(
+                    index: Int,
+                    value: Double,
+                ) {
+                    bound[index] = value
+                }
+
+                override fun bindString(
+                    index: Int,
+                    value: String,
+                ) {
+                    bound[index] = value
+                }
+
+                override fun bindBlob(
+                    index: Int,
+                    value: ByteArray,
+                ) {
+                    bound[index] = value
+                }
+
+                override fun clearBindings() = bound.clear()
+
+                override fun close() {}
+            },
+        )
+        return bound.values.toList()
     }
 
     companion object {
