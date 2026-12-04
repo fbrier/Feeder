@@ -1332,6 +1332,67 @@ class RssLocalSyncKtTest : DIAware {
         }
 
     @Test
+    fun searchShowsWireStoryOnceWithCount(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val topicId =
+                insertFeed(
+                    "topic",
+                    server.url("/topic.rss").toUrl(),
+                    googleNewsRss(
+                        "topic",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
+                    ),
+                    isJson = false,
+                )
+            insertFeed(
+                "search",
+                server.url("/search.rss").toUrl(),
+                googleNewsRss(
+                    "search",
+                    Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            suspend fun search(text: String): List<PreviewItem> {
+                val page =
+                    testDb.db
+                        .feedItemDao()
+                        .pagingPreviews(feedItemStore.feedItemsQuery(ID_ALL_FEEDS, "", Instant.EPOCH, true, filter, text))
+                        .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
+                return (page as PagingSource.LoadResult.Page).data
+            }
+
+            fun count(text: String) = feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, text)
+
+            val story = search("interest rates")
+            assertEquals("The wire story shows once in search", 1, story.size)
+            assertEquals(1, story.single().duplicateCount)
+            assertEquals(topicId, story.single().feedId)
+            assertEquals("The count agrees with the list", 1, count("interest rates").first())
+
+            // Only the AP copy names AP News; its primary from Reuters doesn't match
+            val apNews = search("AP News")
+            assertEquals("A story found only through its duplicate still shows", 2, apNews.size)
+            assertTrue(apNews.any { it.plainTitle.startsWith("Fed") })
+
+            val repository: Repository by instance()
+            repository.setGroupWireStories(false)
+
+            val ungrouped = search("interest rates")
+            assertEquals("Ungrouping shows every copy in search", 2, ungrouped.size)
+            assertTrue("Ungrouped copies carry no label", ungrouped.none { it.duplicateCount > 0 })
+            assertEquals(2, count("interest rates").first())
+        }
+
+    @Test
     fun openingWireStoryPrimaryMarksDuplicatesRead(): Unit =
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
