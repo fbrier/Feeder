@@ -504,6 +504,14 @@ class SettingsStore(
         }
     }
 
+    suspend fun addIgnoredSite(host: String) {
+        blocklistDao.insertIgnoredSite(host)
+    }
+
+    suspend fun removeIgnoredSite(host: String) {
+        blocklistDao.deleteIgnoredSite(host)
+    }
+
     private val _applyBlocklistToSummaries =
         MutableStateFlow(
             sp.getBoolean(PREF_BLOCKLIST_APPLY_TO_SUMMARIES, false),

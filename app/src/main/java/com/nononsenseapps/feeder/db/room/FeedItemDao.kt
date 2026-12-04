@@ -18,6 +18,7 @@ import com.nononsenseapps.feeder.db.COL_URL
 import com.nononsenseapps.feeder.db.FEEDS_TABLE_NAME
 import com.nononsenseapps.feeder.model.PREVIEW_COLUMNS
 import com.nononsenseapps.feeder.model.PreviewItem
+import com.nononsenseapps.feeder.model.WireStoryGrouping
 import kotlinx.coroutines.flow.Flow
 import java.net.URL
 import java.time.Instant
@@ -680,6 +681,38 @@ interface FeedItemDao {
     @Query("UPDATE feed_items SET primary_item_id = NULL WHERE primary_item_id IS NOT NULL")
     suspend fun clearPrimaryItemIds()
 
+    /** Every member of the wire-story groups whose primary is hidden and has a copy that isn't. */
+    @Query(
+        """
+            SELECT id, primary_item_id, block_time IS NOT NULL AS blocked
+            FROM feed_items
+            WHERE coalesce(primary_item_id, id) IN (
+                SELECT p.id FROM feed_items p
+                WHERE p.block_time IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM feed_items d WHERE d.primary_item_id = p.id AND d.block_time IS NULL)
+            )
+        """,
+    )
+    suspend fun loadGroupsWithHiddenPrimary(): List<GroupMember>
+
+    /** Unlike [setPrimaryItemId], moves a member that is grouped already. Only [promoteCopiesOfHiddenPrimaries] uses it. */
+    @Query("UPDATE feed_items SET primary_item_id = :primaryId WHERE id = :id")
+    suspend fun movePrimaryItemId(
+        id: Long,
+        primaryId: Long?,
+    )
+
+    /**
+     * Re-points each wire-story group whose primary was hidden (blocklisted or
+     * from an ignored site) at its first visible copy. See [WireStoryGrouping.promotions].
+     */
+    @Transaction
+    suspend fun promoteCopiesOfHiddenPrimaries() {
+        for ((id, primaryId) in WireStoryGrouping.promotions(loadGroupsWithHiddenPrimary())) {
+            movePrimaryItemId(id = id, primaryId = primaryId)
+        }
+    }
+
     @Transaction
     suspend fun setPrimaryItemIds(links: Map<Long, Long>): Int = links.entries.sumOf { (id, primaryId) -> setPrimaryItemId(id = id, primaryId = primaryId) }
 
@@ -691,9 +724,10 @@ interface FeedItemDao {
             "primary_sort_time ASC, pub_date ASC, feed_items.id ASC"
 
         // A wire-story duplicate is hidden from every list while its primary is
-        // shown (not blocklisted), whichever feed or tag the primary is in, so a
-        // grouped story shows once: the primary, in its own feed. This is the one
-        // definition of "the primary is shown". It correlates on the outer
+        // shown (not blocklisted, which includes ignored sites), whichever feed or
+        // tag the primary is in, so a grouped story shows once: the primary, in
+        // its own feed. When the primary is hidden, [promoteCopiesOfHiddenPrimaries]
+        // makes the first visible copy the primary. It correlates on the outer
         // query's feed_items row.
         const val NOT_HIDDEN_BY_PRIMARY =
             "NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL)"

@@ -243,7 +243,7 @@ class FeedParser(
     private fun parseFeedBytes(
         url: URL,
         body: ByteArray,
-    ): ParsedFeed? = goFeedAdapter.parseBody(body)?.asFeed(url)
+    ): ParsedFeed? = goFeedAdapter.parseBody(body)?.asFeed(url, rssItemSourceUrls(body))
 
     /**
      * Takes body as bytes to handle encoding correctly
@@ -296,7 +296,13 @@ class FeedParser(
     }
 }
 
-private fun GoFeed.asFeed(url: URL): ParsedFeed =
+/**
+ * [sourceUrls] maps an item's link to the publisher URL it names, see [rssItemSourceUrls].
+ */
+private fun GoFeed.asFeed(
+    url: URL,
+    sourceUrls: Map<String, String>,
+): ParsedFeed =
     ParsedFeed(
         title = title,
         home_page_url = link?.let { relativeLinkIntoAbsolute(url, it) },
@@ -310,10 +316,13 @@ private fun GoFeed.asFeed(url: URL): ParsedFeed =
         favicon = null,
         author = author?.asParsedAuthor(),
         expired = null,
-        items = items?.mapNotNull { it?.let { FeederGoItem(it, author, url).asParsedArticle() } },
+        items =
+            items?.mapNotNull {
+                it?.let { FeederGoItem(it, author, url).asParsedArticle(sourceUrl = sourceUrls[it.link?.trim()]) }
+            },
     )
 
-private fun FeederGoItem.asParsedArticle() =
+private fun FeederGoItem.asParsedArticle(sourceUrl: String?) =
     ParsedArticle(
         id = guid,
         url = link,
@@ -329,6 +338,7 @@ private fun FeederGoItem.asParsedArticle() =
         tags = categories,
         attachments = enclosures?.map { it.asParsedEnclosure() },
         hasFeedImage = thumbnail?.fromBody == false,
+        source_url = sourceUrl,
     )
 
 private fun GoEnclosure.asParsedEnclosure() =

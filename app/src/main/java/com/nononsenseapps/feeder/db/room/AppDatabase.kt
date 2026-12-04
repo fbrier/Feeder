@@ -15,6 +15,7 @@ import com.nononsenseapps.feeder.FeederApplication
 import com.nononsenseapps.feeder.background.runOnceBlocklistUpdate
 import com.nononsenseapps.feeder.blob.blobOutputStream
 import com.nononsenseapps.feeder.crypto.AesCbcWithIntegrity
+import com.nononsenseapps.feeder.model.sourceHost
 import com.nononsenseapps.feeder.util.FilePathProvider
 import com.nononsenseapps.feeder.util.contentValues
 import com.nononsenseapps.feeder.util.forEach
@@ -51,11 +52,12 @@ private const val LOG_TAG = "FEEDER_APPDB"
         RemoteFeed::class,
         SyncDevice::class,
         DailyCount::class,
+        IgnoredSite::class,
     ],
     views = [
         FeedsWithItemsForNavDrawer::class,
     ],
-    version = 43,
+    version = 44,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -145,6 +147,7 @@ fun getAllMigrations(di: DI) =
         MIGRATION_40_41,
         MIGRATION_41_42,
         MIGRATION_42_43,
+        MIGRATION_43_44,
     )
 
 /*
@@ -273,6 +276,38 @@ object MIGRATION_42_43 : Migration(42, 43) {
             CREATE TABLE IF NOT EXISTS `daily_counts` (`day` TEXT NOT NULL, `opened` INTEGER NOT NULL DEFAULT 0, `collapsed` INTEGER NOT NULL DEFAULT 0, `hidden` INTEGER NOT NULL DEFAULT 0, `incoming` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`day`))
             """.trimIndent(),
         )
+    }
+}
+
+/**
+ * Adds ignored sites, and each feed item's site. Existing items get their link's
+ * host. A Google News item gets none until its feed's next sync stores the
+ * publisher it names.
+ */
+@Suppress("ClassName")
+object MIGRATION_43_44 : Migration(43, 44) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ignored_sites` (`host` TEXT NOT NULL, PRIMARY KEY(`host`))
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            ALTER TABLE feed_items ADD COLUMN source_host TEXT DEFAULT NULL
+            """.trimIndent(),
+        )
+        db.compileStatement("UPDATE feed_items SET source_host = ? WHERE id = ?").use { update ->
+            db.query("SELECT id, link FROM feed_items WHERE link IS NOT NULL").use { cursor ->
+                while (cursor.moveToNext()) {
+                    sourceHost(link = cursor.getString(1), sourceUrl = null)?.let { host ->
+                        update.bindString(1, host)
+                        update.bindLong(2, cursor.getLong(0))
+                        update.executeUpdateDelete()
+                    }
+                }
+            }
+        }
     }
 }
 
