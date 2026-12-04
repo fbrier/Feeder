@@ -294,11 +294,21 @@ class WireStoryGroupingTest {
         val items = fixtureItems()
         val links = findPrimaries(items, items)
 
-        // NPR's item lists The New York Times', but the Times' doesn't list it back
-        val nyt = items.byTitle("In AR-15 Case, Justice Amy Coney Barrett Emerges as Pivotal Figure - The New York Times")
-        val npr = items.byTitle("SCOTUS skeptical in gun case. And, Nolan Wells' parents discuss fight for answers - NPR")
-        assertTrue(nyt.listedBy(npr) && !npr.listedBy(nyt))
-        assertEquals(null, links[npr.id])
+        // The pardons pair shares four words, but with the CBS article removed from
+        // the Guardian's coverage list (an edit) only CBS lists the Guardian
+        val cbs = items.byTitle("Trump issues more than 60 pardons and commutations - CBS News")
+        val guardian = items.byTitle("Trump grants pardons and commutations to more than 60 people - The Guardian")
+        val oneWay =
+            guardian.copy(
+                coverageArticleIds =
+                    guardian.coverageArticleIds!!
+                        .split(' ')
+                        .filter { it != articleId(cbs.link) }
+                        .joinToString(" "),
+            )
+        assertTrue(oneWay.listedBy(cbs) && !cbs.listedBy(oneWay))
+        assertEquals(emptyMap(), findPrimaries(listOf(oneWay), listOf(cbs)))
+        assertEquals(emptyMap(), findPrimaries(listOf(cbs.copy(id = oneWay.id + 1)), listOf(oneWay)))
 
         // They list each other, but their headlines share only "game"
         val techCrunch = items.byTitle("Google’s newest app is a collaborative game builder, Pillowfort - TechCrunch")
@@ -314,10 +324,17 @@ class WireStoryGroupingTest {
         val variety = items.byTitle("Xbox Acquires Methodical Games to Develop New ‘Halo’ Game; Halo Studios to Continue Work on Current Titles - Variety")
         val xboxWire = items.byTitle("State of Decay 3 is Coming to XBOX PC Game Preview on March 2, 2027 - XBOX Wire")
         // The capture has no real chain, so Variety's and XBOX Wire's coverage lists
-        // are edited to list each other. The Verge's and XBOX Wire's don't.
+        // are edited to list each other. The Verge's and XBOX Wire's don't. XBOX
+        // Wire's headline is edited too, to share "halo" and "game" with The Verge's,
+        // so only the missing listing keeps them apart.
         val a = verge
         val b = variety.copy(coverageArticleIds = "${variety.coverageArticleIds} ${articleId(xboxWire.link)}")
-        val c = xboxWire.copy(coverageArticleIds = "${xboxWire.coverageArticleIds} ${articleId(variety.link)}")
+        val c =
+            xboxWire.copy(
+                title = xboxWire.title.replace("State of Decay 3", "Halo Infinite"),
+                snippet = xboxWire.snippet.replace("State of Decay 3", "Halo Infinite"),
+                coverageArticleIds = "${xboxWire.coverageArticleIds} ${articleId(variety.link)}",
+            )
         assertTrue(b.listedBy(a) && a.listedBy(b) && c.listedBy(b) && b.listedBy(c))
         assertTrue(!c.listedBy(a) && !a.listedBy(c))
 
