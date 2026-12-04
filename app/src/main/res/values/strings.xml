@@ -103,7 +103,7 @@
   <string name="apply_blocklist_to_summaries">Apply to summaries</string>
   <string name="apply_blocklist_to_links">Apply to links</string>
   <string name="group_wire_stories">Show each wire story once</string>
-  <string name="group_wire_stories_description">A story carried by several feeds shows once, with \"+N sources\". Turning this off shows every copy again.</string>
+  <string name="group_wire_stories_description">A story carried by several feeds shows once across all your feeds, in its first feed, with \"+N sources\". Saved articles show every copy. Turning this off shows every copy again.</string>
   <string name="filters">Filters</string>
   <string name="add_item">Add item</string>
   <string name="show_fab">Show floating action button</string>

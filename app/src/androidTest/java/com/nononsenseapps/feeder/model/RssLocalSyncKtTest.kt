@@ -1308,12 +1308,23 @@ class RssLocalSyncKtTest : DIAware {
 
             assertEquals("The wire story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
             assertEquals("The wire story shows once in its tag", 2, count(ID_UNSET, "news").first())
-            assertEquals("A single feed shows all its items", 1, count(topicId).first())
-            assertEquals("A single feed shows all its items", 2, count(searchId).first())
+            assertEquals("The primary's feed shows the story", 1, count(topicId).first())
+            assertEquals("The other feed doesn't show the story again", 1, count(searchId).first())
+            assertTrue(
+                "The other feed's list leaves out its copy",
+                listed(searchId, filter = filter).none { it.plainTitle.startsWith("Fed") },
+            )
+            assertEquals(
+                "The primary's feed shows it with +1 source",
+                1,
+                listed(topicId, filter = filter).single { it.plainTitle.startsWith("Fed") }.duplicateCount,
+            )
 
-            val drawer = navDrawerUnreadCounts()
+            val drawer = navDrawerUnreadCounts(expandedTags = setOf("news"))
             assertEquals("Drawer agrees with all feeds", 2, drawer[ID_ALL_FEEDS to ""])
             assertEquals("Drawer agrees with the tag", 2, drawer[ID_UNSET to "news"])
+            assertEquals("Drawer agrees with the primary's feed", 1, drawer[topicId to "news"])
+            assertEquals("Drawer agrees with the other feed", 1, drawer[searchId to "news"])
 
             val withDuplicates =
                 feedItemStore
@@ -1328,7 +1339,111 @@ class RssLocalSyncKtTest : DIAware {
             repository.setGroupWireStories(false)
 
             assertEquals("Ungrouping shows every copy", 3, count(ID_ALL_FEEDS).first())
-            assertEquals("Ungrouping shows every copy", 3, navDrawerUnreadCounts()[ID_ALL_FEEDS to ""])
+            assertEquals("Ungrouping shows every copy in every feed", 2, count(searchId).first())
+            val ungroupedDrawer = navDrawerUnreadCounts(expandedTags = setOf("news"))
+            assertEquals("Ungrouping shows every copy", 3, ungroupedDrawer[ID_ALL_FEEDS to ""])
+            assertEquals("Ungrouping counts every copy in every feed", 2, ungroupedDrawer[searchId to "news"])
+        }
+
+    @Test
+    fun tagListHidesCopyWhosePrimaryIsInAnotherTag(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val twoHoursAgo = Instant.now().minusSeconds(2 * 3600)
+            insertFeed(
+                "topic",
+                server.url("/topic.rss").toUrl(),
+                googleNewsRss(
+                    "topic",
+                    Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
+                ),
+                isJson = false,
+                tag = "news",
+            )
+            insertFeed(
+                "us",
+                server.url("/us.rss").toUrl(),
+                googleNewsRss(
+                    "us",
+                    Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+                tag = "us",
+            )
+            val worldId =
+                insertFeed(
+                    "world",
+                    server.url("/world.rss").toUrl(),
+                    googleNewsRss(
+                        "world",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "BBC", twoHoursAgo),
+                    ),
+                    isJson = false,
+                    tag = "world",
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            fun count(tag: String) = feedItemStore.getFeedItemCountRaw(ID_UNSET, tag, Instant.EPOCH, filter, "")
+
+            assertEquals("The primary's tag shows the story", 1, count("news").first())
+            assertEquals("Another tag leaves out its copy", 1, count("us").first())
+            assertEquals("A tag holding only a copy shows nothing", 0, count("world").first())
+
+            val drawer = navDrawerUnreadCounts(expandedTags = setOf("world"))
+            assertEquals(1, drawer[ID_UNSET to "news"])
+            assertEquals(1, drawer[ID_UNSET to "us"])
+            assertEquals("A tag whose only item is a hidden copy stays in the drawer", 0, drawer[ID_UNSET to "world"])
+            assertEquals("Its feed stays in the drawer", 0, drawer[worldId to "world"])
+        }
+
+    @Test
+    fun nextCopyShowsInItsOwnFeedWhenThePrimaryIsIgnored(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val topicId =
+                insertFeed(
+                    "topic",
+                    server.url("/topic.rss").toUrl(),
+                    googleNewsRss(
+                        "topic",
+                        Triple("Fed holds interest rates steady, signals two cuts later this year", "Reuters", sixHoursAgo),
+                    ),
+                    isJson = false,
+                )
+            val searchId =
+                insertFeed(
+                    "search",
+                    server.url("/search.rss").toUrl(),
+                    googleNewsRss(
+                        "search",
+                        Triple("Fed Holds Interest Rates Steady; Signals Two Cuts Later This Year", "AP News", threeHoursAgo),
+                        Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                    ),
+                    isJson = false,
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            fun count(feedId: Long) = feedItemStore.getFeedItemCountRaw(feedId, "", Instant.EPOCH, filter, "")
+
+            assertEquals(1, count(searchId).first())
+
+            val repository: Repository by instance()
+            repository.ignoreSite("reuters.com")
+
+            assertEquals("The primary's feed no longer shows it", 0, count(topicId).first())
+            assertEquals("The next copy shows in its own feed", 2, count(searchId).first())
+            val drawer = navDrawerUnreadCounts()
+            assertEquals(0, drawer[topicId to ""])
+            assertEquals("The drawer counts it in its own feed", 2, drawer[searchId to ""])
         }
 
     @Test
@@ -1676,11 +1791,23 @@ class RssLocalSyncKtTest : DIAware {
             assertEquals("Every copy ignored: the story is gone", 0, storiesInAllFeeds())
         }
 
-    private suspend fun navDrawerUnreadCounts(): Map<Pair<Long, String>, Int> {
+    private suspend fun listed(
+        feedId: Long,
+        filter: PrefsFeedListFilter,
+    ): List<PreviewItem> {
+        val page =
+            testDb.db
+                .feedItemDao()
+                .pagingPreviews(feedItemStore.feedItemsQuery(feedId, "", Instant.EPOCH, true, filter, ""))
+                .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
+        return (page as PagingSource.LoadResult.Page).data
+    }
+
+    private suspend fun navDrawerUnreadCounts(expandedTags: Set<String> = emptySet()): Map<Pair<Long, String>, Int> {
         val page =
             testDb.db
                 .feedDao()
-                .getPagedNavDrawerItems(emptySet())
+                .getPagedNavDrawerItems(expandedTags)
                 .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
         return (page as PagingSource.LoadResult.Page).data.associate { (it.id to it.tag) to it.unreadCount }
     }
