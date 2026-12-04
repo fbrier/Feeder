@@ -133,6 +133,7 @@ fun SettingsScreen(
     onNavigateUp: () -> Unit,
     onNavigateToSyncScreen: () -> Unit,
     onNavigateToTextSettingsScreen: () -> Unit,
+    onNavigateToIgnoredSitesScreen: () -> Unit,
     settingsViewModel: SettingsViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -181,6 +182,7 @@ fun SettingsScreen(
             feedItemStyleValue = viewState.feedItemStyle,
             onFeedItemStyleChange = settingsViewModel::setFeedItemStyle,
             blockListValue = ImmutableHolder(viewState.blockList.sorted()),
+            onIgnoredSites = onNavigateToIgnoredSitesScreen,
             applyBlocklistToSummaries = viewState.applyBlocklistToSummaries,
             onApplyBlocklistToSummariesChange = settingsViewModel::setApplyBlocklistToSummaries,
             applyBlocklistToLinks = viewState.applyBlocklistToLinks,
@@ -289,6 +291,7 @@ private fun SettingsScreenPreview() {
             feedItemStyleValue = FeedItemStyle.CARD,
             onFeedItemStyleChange = {},
             blockListValue = ImmutableHolder(emptyList()),
+            onIgnoredSites = {},
             applyBlocklistToSummaries = false,
             onApplyBlocklistToSummariesChange = {},
             applyBlocklistToLinks = false,
@@ -384,6 +387,7 @@ fun SettingsList(
     feedItemStyleValue: FeedItemStyle,
     onFeedItemStyleChange: (FeedItemStyle) -> Unit,
     blockListValue: ImmutableHolder<List<String>>,
+    onIgnoredSites: () -> Unit,
     applyBlocklistToSummaries: Boolean,
     onApplyBlocklistToSummariesChange: (Boolean) -> Unit,
     applyBlocklistToLinks: Boolean,
@@ -566,6 +570,12 @@ fun SettingsList(
                 onAddItem = onBlockListAdd,
                 onRemoveItem = onBlockListRemove,
                 onToggleChange = {},
+            )
+
+            ExternalSetting(
+                currentValue = stringResource(id = R.string.ignored_sites_description),
+                title = stringResource(id = R.string.ignored_sites),
+                onClick = onIgnoredSites,
             )
 
             SwitchSetting(

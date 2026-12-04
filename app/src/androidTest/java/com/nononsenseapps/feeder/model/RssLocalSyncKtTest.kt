@@ -29,6 +29,7 @@ import com.nononsenseapps.feeder.db.room.FeedItem
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.IgnoredSiteWithCount
 import com.nononsenseapps.feeder.db.room.ReadStatusSyncedDao
 import com.nononsenseapps.feeder.db.room.RemoteReadMark
 import com.nononsenseapps.feeder.db.room.RemoteReadMarkDao
@@ -41,6 +42,7 @@ import com.nononsenseapps.feeder.model.Feeds.Companion.cowboyDeletedMiddleAtom
 import com.nononsenseapps.feeder.model.Feeds.Companion.cowboyJson
 import com.nononsenseapps.feeder.model.Feeds.Companion.nixosRss
 import com.nononsenseapps.feeder.ui.TestDatabaseRule
+import com.nononsenseapps.feeder.ui.compose.settings.IgnoredSitesViewModel
 import com.nononsenseapps.feeder.util.DoNotUseInProd
 import com.nononsenseapps.feeder.util.FilePathProvider
 import com.nononsenseapps.feeder.util.filePathProvider
@@ -53,6 +55,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -780,9 +783,10 @@ class RssLocalSyncKtTest : DIAware {
                 items[1].pubDate,
             )
 
+            // Its pubDate is the sync's start time, which can fall in the same millisecond as beforeSyncTime
             assertTrue(
-                "The first item's generated pubDate should be after the sync started",
-                items[0].pubDate!!.toInstant() > beforeSyncTime,
+                "The first item's generated pubDate should not be before the sync started",
+                items[0].pubDate!!.toInstant() >= beforeSyncTime,
             )
 
             // Compare ID to compare insertion order (and thus pubdate compared to raw feed)
@@ -1743,6 +1747,65 @@ class RssLocalSyncKtTest : DIAware {
 
             assertEquals("Removing the site brings every article back", 5, count(ID_ALL_FEEDS).first())
             assertTrue(items().all { it.blockTime == null })
+        }
+
+    @Test
+    fun removingASiteFromIgnoredSitesInSettingsBringsItsArticlesBack(): Unit =
+        runBlocking {
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            insertFeed(
+                "news",
+                server.url("/news.rss").toUrl(),
+                googleNewsRss(
+                    "news",
+                    Triple("Senate passes the annual defense spending bill", "Politico", threeHoursAgo),
+                    Triple("Stocks fall as investors weigh inflation data", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+            insertFeed(
+                "site",
+                server.url("/site.rss").toUrl(),
+                publisherRss("https://www.politico.com/news/2026/12/01/house-speaker-race"),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds()
+
+            val repository: Repository by instance()
+            repository.ignoreSite("politico.com")
+            repository.ignoreSite("apnews.com")
+
+            val viewModel = IgnoredSitesViewModel(di)
+
+            // The screen's list updates when Room re-runs its query, so wait for it
+            suspend fun shownList(expected: List<IgnoredSiteWithCount>) =
+                withTimeoutOrNull(5_000L) { viewModel.ignoredSites.first { it == expected } }
+                    ?: viewModel.ignoredSites.value
+
+            val bothIgnored = listOf(IgnoredSiteWithCount("apnews.com", 1), IgnoredSiteWithCount("politico.com", 2))
+            assertEquals("Newest first, each with its hidden articles", bothIgnored, shownList(bothIgnored))
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            suspend fun allFeedsCount() = feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "").first()
+
+            assertEquals(0, allFeedsCount())
+
+            val today = LocalDate.now().toString()
+            val countsBefore = testDb.db.dailyCountDao().get(today)
+
+            viewModel.unignoreSite("politico.com")
+
+            assertEquals("Its articles show again", 2, allFeedsCount())
+            val onlyAp = listOf(IgnoredSiteWithCount("apnews.com", 1))
+            assertEquals("It's gone from the list", onlyAp, shownList(onlyAp))
+            assertEquals("The day's counters keep what was counted", countsBefore, testDb.db.dailyCountDao().get(today))
+
+            repository.ignoreSite("politico.com")
+
+            val politicoAgain = listOf(IgnoredSiteWithCount("politico.com", 2), IgnoredSiteWithCount("apnews.com", 1))
+            assertEquals("Ignored again, it's the newest", politicoAgain, shownList(politicoAgain))
         }
 
     @Test

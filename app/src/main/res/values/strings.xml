@@ -71,6 +71,10 @@
   <string name="undo">Undo</string>
   <string name="failed_to_ignore_source">Couldn\'t ignore %1$s</string>
   <string name="failed_to_unignore_source">Couldn\'t bring back %1$s</string>
+  <string name="ignored_sites">Ignored sites</string>
+  <string name="ignored_sites_description">Sites whose articles are hidden</string>
+  <string name="no_ignored_sites">No ignored sites. Use \"Ignore\" in an article\'s menu to hide a site.</string>
+  <string name="remove_ignored_site">Stop ignoring %1$s</string>
   <string name="no_such_feed">No such feed could be found. Try using HTTPS maybe?</string>
   <string name="nothing_to_display">Nothing to display!</string>
   <string name="title_activity_settings">Settings</string>
@@ -298,6 +302,8 @@
   <string name="other_words">%1$s words</string>
   <string name="one_more_source">+%1$s source</string>
   <string name="other_more_sources">+%1$s sources</string>
+  <string name="one_hidden_article">%1$s hidden article</string>
+  <string name="other_hidden_articles">%1$s hidden articles</string>
   <string name="more_sources_short" translatable="false">+%1$d</string>
   <string name="zero_minutes">%1$s minutes</string>
   <string name="one_minute">%1$s minute</string>

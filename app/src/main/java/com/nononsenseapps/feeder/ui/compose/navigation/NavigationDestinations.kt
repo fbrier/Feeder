@@ -31,6 +31,7 @@ import com.nononsenseapps.feeder.ui.compose.editfeed.EditFeedScreenViewModel
 import com.nononsenseapps.feeder.ui.compose.feed.FeedScreen
 import com.nononsenseapps.feeder.ui.compose.feedarticle.ArticleScreen
 import com.nononsenseapps.feeder.ui.compose.searchfeed.SearchFeedScreen
+import com.nononsenseapps.feeder.ui.compose.settings.IgnoredSitesScreen
 import com.nononsenseapps.feeder.ui.compose.settings.SettingsScreen
 import com.nononsenseapps.feeder.ui.compose.settings.TextSettingsScreen
 import com.nononsenseapps.feeder.ui.compose.settings.TextSettingsViewModel
@@ -218,6 +219,39 @@ data object TextSettingsDestination : NavigationDestination(
     }
 }
 
+data object IgnoredSitesDestination : NavigationDestination(
+    path = "settings/ignored-sites",
+    navArguments = emptyList(),
+    // So that ManageSettingsActivity can open it
+    deepLinks =
+        listOf(
+            navDeepLink {
+                uriPattern = "$DEEP_LINK_BASE_URI/settings/ignored-sites"
+            },
+        ),
+) {
+    fun navigate(navController: NavController) {
+        navController.navigate(path) {
+            launchSingleTop = true
+        }
+    }
+
+    @Composable
+    override fun RegisterScreen(
+        navController: NavController,
+        backStackEntry: NavBackStackEntry,
+        navDrawerListState: LazyListState,
+        mainActivityViewModel: MainActivityViewModel,
+    ) {
+        IgnoredSitesScreen(
+            onNavigateUp = {
+                navController.popBackStack()
+            },
+            viewModel = backStackEntry.diAwareViewModel(),
+        )
+    }
+}
+
 data object AddFeedDestination : NavigationDestination(
     path = "add/feed",
     navArguments =
@@ -344,6 +378,9 @@ data object SettingsDestination : NavigationDestination(
             },
             onNavigateToTextSettingsScreen = {
                 TextSettingsDestination.navigate(navController)
+            },
+            onNavigateToIgnoredSitesScreen = {
+                IgnoredSitesDestination.navigate(navController)
             },
             settingsViewModel = backStackEntry.diAwareViewModel(),
         )
