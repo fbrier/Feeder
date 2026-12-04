@@ -49,9 +49,9 @@ or any other DI framework.
 | Task | Command |
 |---|---|
 | JVM unit tests only | `./gradlew test` |
-| **Full test suite** (JVM + instrumented) | `./gradlew check connectedCheck` |
+| **Full test suite** (JVM + instrumented) | `./gradlew check pixel2api30FdroidDebugAndroidTest` |
 
-Instrumented tests (`connectedCheck`) use a Gradle-managed virtual device (`pixel2api30`) that is started automatically. No physical device or manually started emulator is required — just a correctly configured Android SDK.
+`./gradlew pixel2api30FdroidDebugAndroidTest` runs the instrumented tests on a Gradle-managed virtual device (`pixel2api30`, defined in `app/build.gradle.kts`) and will spin up an emulator automatically. No physical device or manually started emulator is required, but the Android SDK must be correctly configured and the host needs KVM. `connectedCheck` and `connectedDebugAndroidTest` instead run on a connected device or an already running emulator.
 
 ---
 
