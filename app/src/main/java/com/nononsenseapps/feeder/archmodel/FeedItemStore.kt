@@ -80,9 +80,10 @@ class FeedItemStore(
     }
 
     /**
-     * Links this feed's recent items to the same wire story already stored from
-     * other feeds. Looks back a week so items stored before an upgrade, or
-     * ungrouped when cleanup deleted their primary, are grouped again.
+     * Links this feed's recent items to the same wire story already stored,
+     * in other feeds or, through Google News coverage lists, in this one. Looks
+     * back a week so items stored before an upgrade, or ungrouped when cleanup
+     * deleted their primary, are grouped again.
      *
      * Returns the number of items linked.
      */
@@ -100,7 +101,6 @@ class FeedItemStore(
         }
         val targets =
             dao.loadWireGroupingTargets(
-                feedId = feedId,
                 since = sourcesSince.minus(WireStoryGrouping.WINDOW),
             )
         val links = WireStoryGrouping.findPrimaries(sources = sources, targets = targets)

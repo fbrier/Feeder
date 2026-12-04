@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import com.nononsenseapps.feeder.db.COL_AUTHOR
 import com.nononsenseapps.feeder.db.COL_BLOCK_TIME
 import com.nononsenseapps.feeder.db.COL_BOOKMARKED
+import com.nononsenseapps.feeder.db.COL_COVERAGE_ARTICLE_IDS
 import com.nononsenseapps.feeder.db.COL_ENCLOSURELINK
 import com.nononsenseapps.feeder.db.COL_ENCLOSURE_TYPE
 import com.nononsenseapps.feeder.db.COL_FEEDID
@@ -35,6 +36,7 @@ import com.nononsenseapps.feeder.model.ParsedArticle
 import com.nononsenseapps.feeder.model.ParsedFeed
 import com.nononsenseapps.feeder.model.ThumbnailImage
 import com.nononsenseapps.feeder.model.ThumbnailImagePolicy
+import com.nononsenseapps.feeder.model.WireStoryGrouping
 import com.nononsenseapps.feeder.model.host
 import com.nononsenseapps.feeder.model.html.HtmlLinearizer
 import com.nononsenseapps.feeder.model.sourceHost
@@ -137,6 +139,8 @@ data class FeedItem
         @ColumnInfo(name = COL_PRIMARY_ITEM_ID) var primaryItemId: Long? = null,
         // The site the article comes from, see [sourceHost]. Ignoring a site hides its articles.
         @ColumnInfo(name = COL_SOURCE_HOST) var sourceHost: String? = null,
+        // Space-separated Google News article ids the item's description lists
+        @ColumnInfo(name = COL_COVERAGE_ARTICLE_IDS) var coverageArticleIds: String? = null,
     ) : FeedItemForFetching,
         FeedItemCursor {
         constructor() : this(id = ID_UNSET)
@@ -185,6 +189,7 @@ data class FeedItem
             this.author = entry.author?.name ?: feed.author?.name
             this.link = entry.url
             this.sourceHost = sourceHost(link = entry.url, sourceUrl = entry.source_url)
+            this.coverageArticleIds = WireStoryGrouping.coverageArticleIds(entry.content_html ?: "")
 
             this.pubDate =
                 try {

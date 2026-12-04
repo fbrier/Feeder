@@ -1512,6 +1512,54 @@ class RssLocalSyncKtTest : DIAware {
         }
 
     @Test
+    fun googleNewsItemsListingEachOtherShowOnceWithCount(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            insertFeed(
+                "top",
+                server.url("/top.rss").toUrl(),
+                googleNewsRss(
+                    "top",
+                    Triple("Trump issues more than 60 pardons and commutations", "CBS News", sixHoursAgo),
+                    coverage = mapOf(0 to listOf("search0")),
+                ),
+                isJson = false,
+            )
+            insertFeed(
+                "search",
+                server.url("/search.rss").toUrl(),
+                googleNewsRss(
+                    "search",
+                    Triple("Trump grants pardons and commutations to more than 60 people", "The Guardian", threeHoursAgo),
+                    // Two items from one cluster in the same feed
+                    Triple("Xbox Acquires Methodical Games to Develop New Halo Game", "Variety", threeHoursAgo),
+                    Triple("Xbox's next Halo game is being built by Fortnite and Call of Duty veterans", "The Verge", threeHoursAgo),
+                    coverage = mapOf(0 to listOf("top0"), 1 to listOf("search2"), 2 to listOf("search1")),
+                ),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+            assertEquals(
+                "Each story shows once in all feeds",
+                2,
+                feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "").first(),
+            )
+            assertEquals(
+                "Each story shows +1 source",
+                listOf(1, 1),
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
+                    .first()
+                    .map { it.duplicateCount }
+                    .filter { it > 0 },
+            )
+        }
+
+    @Test
     fun searchMatchesPercentLiterally(): Unit =
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
@@ -1908,24 +1956,41 @@ class RssLocalSyncKtTest : DIAware {
 
     /**
      * A Google News RSS feed: each title ends in " - Source", and each
-     * description is the headline linked to the article, then the source.
-     * Each item names its source's site as www.<source>.com.
+     * description is the headline linked to the article, then the source. An
+     * item given related coverage in [coverage] (by its index) gets Google's
+     * coverage list instead: the item itself first, then each listed article
+     * (as `name` plus index, such as "top0"). Each item names its source's site
+     * as www.<source>.com.
      */
     private fun googleNewsRss(
         name: String,
         vararg items: Triple<String, String, Instant>,
+        coverage: Map<Int, List<String>> = emptyMap(),
     ): String {
+        fun articleLink(article: String) = "https://news.google.com/rss/articles/$article?oc=5"
+
+        fun entry(
+            link: String,
+            headline: String,
+            source: String,
+        ) = "&lt;a href=\"$link\" target=\"_blank\"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color=\"#6f6f6f\"&gt;$source&lt;/font&gt;"
         val rssItems =
             items
                 .mapIndexed { index, (headline, source, published) ->
-                    val link = "https://news.google.com/rss/articles/$name$index?oc=5"
+                    val link = articleLink("$name$index")
+                    val description =
+                        coverage[index]?.let { listed ->
+                            (listOf(entry(link, headline, source)) + listed.map { entry(articleLink(it), "Related coverage", "Other outlet") })
+                                .joinToString("") { "&lt;li&gt;$it&lt;/li&gt;" }
+                                .let { "&lt;ol&gt;$it&lt;/ol&gt;" }
+                        } ?: entry(link, headline, source)
                     """
                     <item>
                       <title>$headline - $source</title>
                       <link>$link</link>
                       <guid isPermaLink="false">$name$index</guid>
                       <pubDate>${DateTimeFormatter.RFC_1123_DATE_TIME.format(published.atZone(ZoneOffset.UTC))}</pubDate>
-                      <description>&lt;a href="$link" target="_blank"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;$source&lt;/font&gt;</description>
+                      <description>$description</description>
                       <source url="https://www.${source.lowercase().filter { it.isLetterOrDigit() }}.com">$source</source>
                     </item>
                     """.trimIndent()
