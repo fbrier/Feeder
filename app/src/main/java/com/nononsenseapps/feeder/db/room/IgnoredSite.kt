@@ -1,5 +1,6 @@
 package com.nononsenseapps.feeder.db.room
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -10,4 +11,10 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "ignored_sites")
 data class IgnoredSite(
     @PrimaryKey val host: String,
+)
+
+/** An ignored site and how many of its articles are hidden now. */
+data class IgnoredSiteWithCount(
+    val host: String,
+    @ColumnInfo(name = "hidden_count") val hiddenCount: Int,
 )

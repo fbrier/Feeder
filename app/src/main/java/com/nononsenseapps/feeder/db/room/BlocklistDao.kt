@@ -108,6 +108,24 @@ interface BlocklistDao {
     @Query("DELETE FROM ignored_sites WHERE host = :host")
     suspend fun deleteIgnoredSite(host: String)
 
+    /**
+     * The ignored sites, newest first, each with how many of its articles are hidden.
+     * Newest first is rowid order: SQLite gives a new row a rowid above every existing
+     * one, ignoring a site again after removing it inserts a new row, and the app
+     * never runs VACUUM.
+     */
+    @Query(
+        """
+            SELECT host,
+                (SELECT count(*) FROM feed_items
+                 WHERE feed_items.source_host = ignored_sites.host
+                    AND feed_items.block_time IS NOT NULL) AS hidden_count
+            FROM ignored_sites
+            ORDER BY ignored_sites.rowid DESC
+        """,
+    )
+    fun getIgnoredSitesWithHiddenCount(): Flow<List<IgnoredSiteWithCount>>
+
     companion object {
         /**
          * The one rule for whether the outer query's feed_items row is hidden: it

@@ -719,14 +719,14 @@ interface FeedItemDao {
         const val FEED_ITEM_LIST_SORT_ORDER_ASC =
             "primary_sort_time ASC, pub_date ASC, feed_items.id ASC"
 
-        // A wire-story duplicate is hidden from a list that also shows its primary.
-        // Both correlate on the outer query's feed_items row.
-        const val NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS =
+        // A wire-story duplicate is hidden from every list while its primary is
+        // shown (not blocklisted, which includes ignored sites), whichever feed or
+        // tag the primary is in, so a grouped story shows once: the primary, in
+        // its own feed. When the primary is hidden, [promoteCopiesOfHiddenPrimaries]
+        // makes the first visible copy the primary. It correlates on the outer
+        // query's feed_items row.
+        const val NOT_HIDDEN_BY_PRIMARY =
             "NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL)"
-        const val NOT_HIDDEN_BY_PRIMARY_IN_TAG =
-            "NOT EXISTS (SELECT 1 FROM feed_items p JOIN feeds pf ON p.feed_id = pf.id " +
-                "JOIN feeds f ON f.id = feed_items.feed_id " +
-                "WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND pf.tag IS f.tag)"
     }
 }
 
