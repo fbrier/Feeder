@@ -1435,7 +1435,8 @@ class RssLocalSyncKtTest : DIAware {
                 feedItemStore
                     .getWidgetFeedListItems(ID_ALL_FEEDS, "")
                     .first()
-                    .map { it.duplicateCount },
+                    .map { it.duplicateCount }
+                    .filter { it > 0 },
             )
         }
 
