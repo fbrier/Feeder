@@ -36,6 +36,7 @@ object WireStoryGrouping {
     private val whitespace = "\\s+".toRegex()
     private val sourceSeparator = " [-–—] ".toRegex()
     private val dropped = "['’‘.]".toRegex()
+    private val possessive = "(?<=\\p{L})['’‘]s\\b".toRegex(RegexOption.IGNORE_CASE)
     private val notLetterOrDigit = "[^\\p{L}\\p{N}]+".toRegex()
 
     /**
@@ -136,8 +137,12 @@ object WireStoryGrouping {
 
     private fun GroupingCandidate.coverage(): Set<String> = coverageArticleIds?.split(' ')?.toSet().orEmpty()
 
+    /**
+     * The headline's words for [listEachOther], without stop words or a
+     * possessive 's (straight or curly), so "Google’s" counts as "google".
+     */
     private fun headlineWords(candidate: GroupingCandidate): Set<String> =
-        headline(candidate.title, candidate.snippet)
+        headline(candidate.title.replace(possessive, ""), candidate.snippet.replace(possessive, ""))
             .split(' ')
             .filter { it.isNotEmpty() && it !in STOP_WORDS }
             .toSet()

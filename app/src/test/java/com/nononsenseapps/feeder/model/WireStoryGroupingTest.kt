@@ -284,6 +284,10 @@ class WireStoryGroupingTest {
         val verge = items.byTitle("Xbox’s next Halo game is being built by Fortnite and Call of Duty veterans - The Verge")
         val variety = items.byTitle("Xbox Acquires Methodical Games to Develop New ‘Halo’ Game; Halo Studios to Continue Work on Current Titles - Variety")
         assertEquals(verge.id, links[variety.id], "Halo story across Top stories and Technology")
+        // They share "google" only once the possessive 's of "Google’s" is dropped
+        val techCrunch = items.byTitle("Google’s newest app is a collaborative game builder, Pillowfort - TechCrunch")
+        val vergeGoogle = items.byTitle("Google has a new game-making tool for ‘co-creation’ with AI - The Verge")
+        assertEquals(techCrunch.id, links[vergeGoogle.id], "Google game builder across Top stories and Technology")
 
         // The same pair in one feed, as Top stories often carries two items from one cluster
         val sameFeed = listOf(cbs, guardian.copy(feedId = cbs.feedId))
@@ -293,7 +297,6 @@ class WireStoryGroupingTest {
     @Test
     fun googleNewsItemsListedOneWayOrWithFewSharedWordsStayApart() {
         val items = fixtureItems()
-        val links = findPrimaries(items, items)
 
         // The pardons pair shares four words, but with the CBS article removed from
         // the Guardian's coverage list (an edit) only CBS lists the Guardian
@@ -311,11 +314,17 @@ class WireStoryGroupingTest {
         assertEquals(emptyMap(), findPrimaries(listOf(oneWay), listOf(cbs)))
         assertEquals(emptyMap(), findPrimaries(listOf(cbs.copy(id = oneWay.id + 1)), listOf(oneWay)))
 
-        // They list each other, but their headlines share only "game"
+        // They list each other, but with "Google" edited out of The Verge's headline
+        // they share only "game"
         val techCrunch = items.byTitle("Google’s newest app is a collaborative game builder, Pillowfort - TechCrunch")
         val verge = items.byTitle("Google has a new game-making tool for ‘co-creation’ with AI - The Verge")
-        assertTrue(verge.listedBy(techCrunch) && techCrunch.listedBy(verge))
-        assertEquals(null, links[verge.id])
+        val fewShared =
+            verge.copy(
+                title = verge.title.replace("Google has", "Alphabet has"),
+                snippet = verge.snippet.replace("Google has", "Alphabet has"),
+            )
+        assertTrue(fewShared.listedBy(techCrunch) && techCrunch.listedBy(fewShared))
+        assertEquals(emptyMap(), findPrimaries(listOf(fewShared), listOf(techCrunch)))
     }
 
     @Test
