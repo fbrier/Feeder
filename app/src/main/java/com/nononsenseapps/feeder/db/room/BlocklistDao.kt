@@ -36,12 +36,7 @@ interface BlocklistDao {
         """
             update feed_items
             set block_time = case
-                when exists(
-                    select 1 from blocklist
-                    where lower(feed_items.plain_title) glob blocklist.glob_pattern
-                        or :applyToSummaries and lower(feed_items.plain_snippet) glob blocklist.glob_pattern
-                        or :applyToLinks and lower(feed_items.link) glob blocklist.glob_pattern
-                )
+                when $IS_BLOCKED
                 then coalesce(block_time, :blockTime)
                 else null
                 end
@@ -57,12 +52,7 @@ interface BlocklistDao {
         """
             update feed_items
             set block_time = case
-                when exists(
-                    select 1 from blocklist
-                    where lower(feed_items.plain_title) glob blocklist.glob_pattern
-                        or :applyToSummaries and lower(feed_items.plain_snippet) glob blocklist.glob_pattern
-                        or :applyToLinks and lower(feed_items.link) glob blocklist.glob_pattern
-                )
+                when $IS_BLOCKED
                 then :blockTime
                 else null
                 end
@@ -79,12 +69,7 @@ interface BlocklistDao {
         """
             update feed_items
             set block_time = case
-                when exists(
-                    select 1 from blocklist
-                    where lower(feed_items.plain_title) glob blocklist.glob_pattern
-                        or :applyToSummaries and lower(feed_items.plain_snippet) glob blocklist.glob_pattern
-                        or :applyToLinks and lower(feed_items.link) glob blocklist.glob_pattern
-                )
+                when $IS_BLOCKED
                 then :blockTime
                 else null
                 end
@@ -97,4 +82,46 @@ interface BlocklistDao {
         applyToSummaries: Boolean,
         applyToLinks: Boolean,
     )
+
+    /** Hides or shows again the articles from [host], after it was ignored or no longer is. */
+    @Query(
+        """
+            update feed_items
+            set block_time = case
+                when $IS_BLOCKED
+                then coalesce(block_time, :blockTime)
+                else null
+                end
+            where source_host = :host
+        """,
+    )
+    suspend fun setItemBlockStatusForHost(
+        host: String,
+        blockTime: Instant,
+        applyToSummaries: Boolean,
+        applyToLinks: Boolean,
+    )
+
+    @Query("INSERT OR IGNORE INTO ignored_sites (host) VALUES (:host)")
+    suspend fun insertIgnoredSite(host: String)
+
+    @Query("DELETE FROM ignored_sites WHERE host = :host")
+    suspend fun deleteIgnoredSite(host: String)
+
+    companion object {
+        /**
+         * The one rule for whether the outer query's feed_items row is hidden: it
+         * matches a blocklist pattern, or it comes from an ignored site. Statements
+         * using it declare `:applyToSummaries` and `:applyToLinks`.
+         */
+        const val IS_BLOCKED = """
+            exists(
+                select 1 from blocklist
+                where lower(feed_items.plain_title) glob blocklist.glob_pattern
+                    or :applyToSummaries and lower(feed_items.plain_snippet) glob blocklist.glob_pattern
+                    or :applyToLinks and lower(feed_items.link) glob blocklist.glob_pattern
+            )
+            or exists(select 1 from ignored_sites where ignored_sites.host = feed_items.source_host)
+        """
+    }
 }

@@ -21,6 +21,7 @@ import com.nononsenseapps.feeder.db.COL_PLAINTITLE
 import com.nononsenseapps.feeder.db.COL_PRIMARYSORTTIME
 import com.nononsenseapps.feeder.db.COL_PUBDATE
 import com.nononsenseapps.feeder.db.COL_READ_TIME
+import com.nononsenseapps.feeder.db.COL_SOURCE_HOST
 import com.nononsenseapps.feeder.db.COL_TAG
 import com.nononsenseapps.feeder.db.COL_TITLE
 import com.nononsenseapps.feeder.db.COL_URL
@@ -47,7 +48,8 @@ const val FEED_ITEM_COLUMNS_WITH_FEED = """
     $COL_BOOKMARKED,
     $COL_PRIMARYSORTTIME,
     $COL_WORD_COUNT,
-    $COL_WORD_COUNT_FULL
+    $COL_WORD_COUNT_FULL,
+    $COL_SOURCE_HOST
 """
 
 data class FeedItemWithFeed
@@ -76,6 +78,7 @@ data class FeedItemWithFeed
         @ColumnInfo(name = COL_PRIMARYSORTTIME) var primarySortTime: Instant = Instant.EPOCH,
         @ColumnInfo(name = COL_WORD_COUNT) var wordCount: Int = 0,
         @ColumnInfo(name = COL_WORD_COUNT_FULL) var wordCountFull: Int = 0,
+        @ColumnInfo(name = COL_SOURCE_HOST) var sourceHost: String? = null,
     ) : FeedItemForFetching {
         constructor() : this(id = ID_UNSET)
 

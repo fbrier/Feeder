@@ -223,6 +223,7 @@ class ArticleViewModel(
                 articleFeedUrl = article?.feedUrl,
                 articleId = itemId,
                 articleLink = article?.link,
+                sourceHost = article?.sourceHost,
                 articleFeedId = article?.feedId ?: ID_UNSET,
                 textToDisplay = textToDisplay,
                 linkOpener = linkOpener,
@@ -480,6 +481,10 @@ class ArticleViewModel(
         applicationCoroutineScope.launch {
             repository.setBookmarked(itemId, bookmarked)
         }
+
+    suspend fun ignoreSite(host: String) = repository.ignoreSite(host)
+
+    suspend fun unignoreSite(host: String) = repository.unignoreSite(host)
 
     fun setToolbarMenuVisible(visible: Boolean) {
         state["toolbarMenuVisible"] = visible
@@ -940,6 +945,7 @@ private data class ArticleState(
     override val articleFeedUrl: String? = null,
     override val articleId: Long = ID_UNSET,
     override val articleLink: String? = null,
+    override val sourceHost: String? = null,
     override val articleFeedId: Long = ID_UNSET,
     override val textToDisplay: TextToDisplay = TextToDisplay.CONTENT,
     override val linkOpener: LinkOpener = LinkOpener.CUSTOM_TAB,
@@ -977,6 +983,7 @@ interface ArticleScreenViewState {
     val articleFeedUrl: String?
     val articleId: Long
     val articleLink: String?
+    val sourceHost: String?
     val articleFeedId: Long
     val textToDisplay: TextToDisplay
     val linkOpener: LinkOpener

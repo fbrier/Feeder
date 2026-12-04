@@ -66,6 +66,8 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
@@ -156,6 +158,7 @@ import com.nononsenseapps.feeder.ui.compose.utils.ImmutableHolder
 import com.nononsenseapps.feeder.ui.compose.utils.addMargin
 import com.nononsenseapps.feeder.ui.compose.utils.isCompactDevice
 import com.nononsenseapps.feeder.ui.compose.utils.onKeyEventLikeEscape
+import com.nononsenseapps.feeder.ui.compose.utils.rememberIgnoreSource
 import com.nononsenseapps.feeder.util.ActivityLauncher
 import com.nononsenseapps.feeder.util.ToastMaker
 import com.nononsenseapps.feeder.util.logDebug
@@ -253,6 +256,14 @@ fun FeedScreen(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val onIgnoreSource =
+        rememberIgnoreSource(
+            snackbarHostState = snackbarHostState,
+            ignoreSite = viewModel::ignoreSite,
+            unignoreSite = viewModel::unignoreSite,
+        )
 
     val focusNavDrawer = remember { FocusRequester() }
 
@@ -513,6 +524,8 @@ fun FeedScreen(
             onSetBookmark = { itemId, value ->
                 viewModel.setBookmarked(itemId, value)
             },
+            onIgnoreSource = onIgnoreSource,
+            snackbarHostState = snackbarHostState,
             onShowFilterMenu = viewModel::setFilterMenuVisible,
             filterCallback = viewModel.filterCallback,
             onShowSearchBar = viewModel::setSearchBarVisible,
@@ -570,6 +583,8 @@ fun FeedScreen(
     onOpenFeedItemInCustomTab: (Long) -> Unit,
     onOpenFeedItemInBrowser: (Long) -> Unit,
     onSetBookmark: (Long, Boolean) -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
+    snackbarHostState: SnackbarHostState,
     onShowFilterMenu: (Boolean) -> Unit,
     filterCallback: FeedListFilterCallback,
     onShowSearchBar: (Boolean) -> Unit,
@@ -598,6 +613,7 @@ fun FeedScreen(
     FeedScreen(
         modifier = modifier,
         viewState = viewState,
+        snackbarHostState = snackbarHostState,
         onRefreshVisible = onRefreshVisible,
         onOpenNavDrawer = {
             coroutineScope.launch {
@@ -1082,6 +1098,7 @@ fun FeedScreen(
                     onOpenFeedItemInCustomTab = onOpenFeedItemInCustomTab,
                     onOpenFeedItemInBrowser = onOpenFeedItemInBrowser,
                     onSetBookmark = onSetBookmark,
+                    onIgnoreSource = onIgnoreSource,
                     gridState = feedGridState,
                     pagedFeedItems = pagedFeedItems,
                     translatedFeedCards = translatedFeedCards,
@@ -1111,6 +1128,7 @@ fun FeedScreen(
                     onOpenFeedItemInCustomTab = onOpenFeedItemInCustomTab,
                     onOpenFeedItemInBrowser = onOpenFeedItemInBrowser,
                     onSetBookmark = onSetBookmark,
+                    onIgnoreSource = onIgnoreSource,
                     listState = feedListState,
                     pagedFeedItems = pagedFeedItems,
                     translatedFeedCards = translatedFeedCards,
@@ -1148,6 +1166,7 @@ fun FeedScreen(
     onDismissRenameTagDialog: () -> Unit,
     onDelete: (Iterable<Long>) -> Unit,
     onEditFeed: (Long) -> Unit,
+    snackbarHostState: SnackbarHostState,
     toolbarActions: @Composable (RowScope.() -> Unit),
     modifier: Modifier = Modifier,
     readAloudProgress: StateFlow<ReadAloudProgress>? = null,
@@ -1221,6 +1240,7 @@ fun FeedScreen(
         )
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             SensibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -1392,6 +1412,7 @@ fun FeedListContent(
     onOpenFeedItemInCustomTab: (Long) -> Unit,
     onOpenFeedItemInBrowser: (Long) -> Unit,
     onSetBookmark: (Long, Boolean) -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     listState: LazyListState,
     pagedFeedItems: LazyPagingItems<FeedListItem>,
     translatedFeedCards: TranslatedFeedCards,
@@ -1539,6 +1560,7 @@ fun FeedListContent(
                         onToggleBookmark = {
                             onSetBookmark(previewItem.id, !previewItem.bookmarked)
                         },
+                        onIgnoreSource = onIgnoreSource,
                         onShareItem = {
                             val intent =
                                 Intent.createChooser(
@@ -1672,6 +1694,7 @@ fun FeedGridContent(
     onOpenFeedItemInCustomTab: (Long) -> Unit,
     onOpenFeedItemInBrowser: (Long) -> Unit,
     onSetBookmark: (Long, Boolean) -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     gridState: LazyStaggeredGridState,
     pagedFeedItems: LazyPagingItems<FeedListItem>,
     translatedFeedCards: TranslatedFeedCards,
@@ -1798,6 +1821,7 @@ fun FeedGridContent(
                         onToggleBookmark = {
                             onSetBookmark(previewItem.id, !previewItem.bookmarked)
                         },
+                        onIgnoreSource = onIgnoreSource,
                         onShareItem = {
                             val intent =
                                 Intent.createChooser(

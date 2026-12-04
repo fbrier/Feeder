@@ -66,6 +66,18 @@ class FeedItemStore(
         blockTime: Instant,
     ) {
         blocklistDao.setItemBlockStatusForNewInFeed(feedId, blockTime, settingsStore.applyBlocklistToSummaries.value, settingsStore.applyBlocklistToLinks.value)
+        dao.promoteCopiesOfHiddenPrimaries()
+    }
+
+    /** Hides or shows again the articles from [host], after it was ignored or no longer is. */
+    suspend fun refreshBlockStatusForHost(host: String) {
+        blocklistDao.setItemBlockStatusForHost(
+            host = host,
+            blockTime = Instant.now(clock),
+            applyToSummaries = settingsStore.applyBlocklistToSummaries.value,
+            applyToLinks = settingsStore.applyBlocklistToLinks.value,
+        )
+        dao.promoteCopiesOfHiddenPrimaries()
     }
 
     /**
@@ -485,6 +497,7 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         primarySortTime = primarySortTime,
         wordCount = bestWordCount,
         duplicateCount = duplicateCount,
+        sourceHost = sourceHost,
     )
 
 internal fun ZonedDateTime?.formatForFeed(
