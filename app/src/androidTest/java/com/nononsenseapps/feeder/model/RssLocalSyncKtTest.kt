@@ -1560,6 +1560,37 @@ class RssLocalSyncKtTest : DIAware {
         }
 
     @Test
+    fun searchMatchesPercentLiterally(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            insertFeed(
+                "markets",
+                server.url("/markets.rss").toUrl(),
+                googleNewsRss(
+                    "markets",
+                    Triple("Shares up 50% today", "Reuters", sixHoursAgo),
+                    Triple("Index closes 50 points higher", "AP News", threeHoursAgo),
+                ),
+                isJson = false,
+            )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+            val found =
+                testDb.db
+                    .feedItemDao()
+                    .pagingPreviews(feedItemStore.feedItemsQuery(ID_ALL_FEEDS, "", Instant.EPOCH, true, filter, "50%"))
+                    .load(PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false))
+
+            val titles = (found as PagingSource.LoadResult.Page).data.map { it.plainTitle }
+            assertEquals("% is matched literally, not as a wildcard", 1, titles.size)
+            assertTrue(titles.single(), titles.single().startsWith("Shares up 50% today"))
+            assertEquals(1, feedItemStore.getFeedItemCountRaw(ID_ALL_FEEDS, "", Instant.EPOCH, filter, "50%").first())
+        }
+
+    @Test
     fun openingWireStoryPrimaryMarksDuplicatesRead(): Unit =
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)

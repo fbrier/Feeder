@@ -265,15 +265,15 @@ class FeedItemStore(
     }
 
     /**
-     * What a search matches, for the row of [alias]. Adds its arguments in the
-     * order it writes them.
+     * What a search matches, for the row of [alias]. [searchLike] escapes `\`,
+     * `%` and `_` with `\`. Adds its arguments in the order it writes them.
      */
     private fun StringBuilder.appendSearchMatch(
         alias: String,
         searchLike: String,
         args: MutableList<Any?>,
     ) {
-        append("($alias.plain_title LIKE ? OR $alias.plain_snippet LIKE ?)")
+        append("($alias.plain_title LIKE ? ESCAPE '\\' OR $alias.plain_snippet LIKE ? ESCAPE '\\')")
         args.add(searchLike)
         args.add(searchLike)
     }
