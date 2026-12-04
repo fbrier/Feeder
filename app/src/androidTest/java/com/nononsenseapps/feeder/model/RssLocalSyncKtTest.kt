@@ -1332,6 +1332,70 @@ class RssLocalSyncKtTest : DIAware {
         }
 
     @Test
+    fun googleNewsItemsListingEachOtherShowOnceWithCount(): Unit =
+        runBlocking {
+            val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
+            val threeHoursAgo = Instant.now().minusSeconds(3 * 3600)
+            val topId =
+                insertFeed(
+                    "top",
+                    server.url("/top.rss").toUrl(),
+                    googleNewsRss(
+                        "top",
+                        Triple("Trump issues more than 60 pardons and commutations", "CBS News", sixHoursAgo),
+                        coverage = mapOf(0 to listOf("search0")),
+                    ),
+                    isJson = false,
+                    tag = "news",
+                )
+            val searchId =
+                insertFeed(
+                    "search",
+                    server.url("/search.rss").toUrl(),
+                    googleNewsRss(
+                        "search",
+                        Triple("Trump grants pardons and commutations to more than 60 people", "The Guardian", threeHoursAgo),
+                        // Lists the CBS item, which doesn't list it back
+                        Triple("Trump Pardons Clean Air Act Violators, Drug Offenders", "The New York Times", threeHoursAgo),
+                        coverage = mapOf(0 to listOf("top0"), 1 to listOf("top0")),
+                    ),
+                    isJson = false,
+                    tag = "news",
+                )
+
+            rssLocalSync.syncFeeds()
+
+            val filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true)
+
+            fun count(feedId: Long) = feedItemStore.getFeedItemCountRaw(feedId, "", Instant.EPOCH, filter, "")
+
+            assertEquals("The story shows once in all feeds", 2, count(ID_ALL_FEEDS).first())
+            assertEquals("A single feed shows all its items", 1, count(topId).first())
+            assertEquals("A single feed shows all its items", 2, count(searchId).first())
+
+            val withDuplicates =
+                feedItemStore
+                    .getWidgetFeedListItems(ID_ALL_FEEDS, "")
+                    .first()
+                    .filter { it.duplicateCount > 0 }
+            assertEquals(1, withDuplicates.size)
+            assertEquals(1, withDuplicates.single().duplicateCount)
+            assertEquals(
+                "The newly linked item counts as collapsed",
+                1,
+                testDb.db
+                    .dailyCountDao()
+                    .get(LocalDate.now().toString())
+                    ?.collapsed,
+            )
+
+            val repository: Repository by instance()
+            repository.setGroupWireStories(false)
+
+            assertEquals("Ungrouping shows every copy", 3, count(ID_ALL_FEEDS).first())
+        }
+
+    @Test
     fun openingWireStoryPrimaryMarksDuplicatesRead(): Unit =
         runBlocking {
             val sixHoursAgo = Instant.now().minusSeconds(6 * 3600)
@@ -1483,23 +1547,40 @@ class RssLocalSyncKtTest : DIAware {
 
     /**
      * A Google News RSS feed: each title ends in " - Source", and each
-     * description is the headline linked to the article, then the source.
+     * description is the headline linked to the article, then the source. An
+     * item given related coverage in [coverage] (by its index) gets Google's
+     * coverage list instead: the item itself first, then each listed article
+     * (as `name` plus index, such as "top0").
      */
     private fun googleNewsRss(
         name: String,
         vararg items: Triple<String, String, Instant>,
+        coverage: Map<Int, List<String>> = emptyMap(),
     ): String {
+        fun articleLink(article: String) = "https://news.google.com/rss/articles/$article?oc=5"
+
+        fun entry(
+            link: String,
+            headline: String,
+            source: String,
+        ) = "&lt;a href=\"$link\" target=\"_blank\"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color=\"#6f6f6f\"&gt;$source&lt;/font&gt;"
         val rssItems =
             items
                 .mapIndexed { index, (headline, source, published) ->
-                    val link = "https://news.google.com/rss/articles/$name$index?oc=5"
+                    val link = articleLink("$name$index")
+                    val description =
+                        coverage[index]?.let { listed ->
+                            (listOf(entry(link, headline, source)) + listed.map { entry(articleLink(it), "Related coverage", "Other outlet") })
+                                .joinToString("") { "&lt;li&gt;$it&lt;/li&gt;" }
+                                .let { "&lt;ol&gt;$it&lt;/ol&gt;" }
+                        } ?: entry(link, headline, source)
                     """
                     <item>
                       <title>$headline - $source</title>
                       <link>$link</link>
                       <guid isPermaLink="false">$name$index</guid>
                       <pubDate>${DateTimeFormatter.RFC_1123_DATE_TIME.format(published.atZone(ZoneOffset.UTC))}</pubDate>
-                      <description>&lt;a href="$link" target="_blank"&gt;$headline&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;$source&lt;/font&gt;</description>
+                      <description>$description</description>
                       <source url="https://$name.example">$source</source>
                     </item>
                     """.trimIndent()

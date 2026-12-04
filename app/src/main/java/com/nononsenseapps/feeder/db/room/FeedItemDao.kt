@@ -629,7 +629,7 @@ interface FeedItemDao {
 
     @Query(
         """
-            SELECT id, feed_id, plain_title, plain_snippet, pub_date
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date, link, coverage_article_ids
             FROM feed_items
             WHERE feed_id = :feedId
               AND primary_item_id IS NULL
@@ -644,18 +644,14 @@ interface FeedItemDao {
 
     @Query(
         """
-            SELECT id, feed_id, plain_title, plain_snippet, pub_date
+            SELECT id, feed_id, plain_title, plain_snippet, pub_date, link, coverage_article_ids
             FROM feed_items
-            WHERE feed_id IS NOT :feedId
-              AND primary_item_id IS NULL
+            WHERE primary_item_id IS NULL
               AND block_time IS NULL
               AND primary_sort_time >= :since
         """,
     )
-    suspend fun loadWireGroupingTargets(
-        feedId: Long,
-        since: Instant,
-    ): List<GroupingCandidate>
+    suspend fun loadWireGroupingTargets(since: Instant): List<GroupingCandidate>
 
     /**
      * Links a duplicate to its primary, keeping groups one level deep: only an

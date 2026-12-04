@@ -336,9 +336,9 @@ class FeedItemStoreTest : DIAware {
         every { settingsStore.groupWireStories } returns MutableStateFlow(true)
         val published = ZonedDateTime.parse("2026-11-30T12:00:00Z")
         coEvery { dao.loadWireGroupingSources(2L, any()) } returns
-            listOf(GroupingCandidate(id = 5L, feedId = 2L, title = "$WIRE_TITLE - AP News", snippet = "$WIRE_TITLE AP News", pubDate = published))
-        coEvery { dao.loadWireGroupingTargets(2L, any()) } returns
-            listOf(GroupingCandidate(id = 3L, feedId = 1L, title = "$WIRE_TITLE - Reuters", snippet = "$WIRE_TITLE Reuters", pubDate = published))
+            listOf(GroupingCandidate(id = 5L, feedId = 2L, title = "$WIRE_TITLE - AP News", snippet = "$WIRE_TITLE AP News", pubDate = published, link = null, coverageArticleIds = null))
+        coEvery { dao.loadWireGroupingTargets(any()) } returns
+            listOf(GroupingCandidate(id = 3L, feedId = 1L, title = "$WIRE_TITLE - Reuters", snippet = "$WIRE_TITLE Reuters", pubDate = published, link = null, coverageArticleIds = null))
         coEvery { dao.setPrimaryItemIds(any()) } returns 1
 
         val linked = runBlocking { store.linkWireDuplicatesInFeed(2L, Instant.parse("2026-12-01T12:00:00Z")) }
