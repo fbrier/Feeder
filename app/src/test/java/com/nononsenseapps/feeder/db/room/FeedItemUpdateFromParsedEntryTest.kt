@@ -72,4 +72,22 @@ class FeedItemUpdateFromParsedEntryTest {
 
         assertNull(feedItem.thumbnailImage)
     }
+
+    @Test
+    fun storesTheSiteTheGoogleNewsItemNames() {
+        val feedItem = FeedItem()
+
+        feedItem.updateFromParsedEntry(
+            entry =
+                ParsedArticle(
+                    id = "id-1",
+                    url = "https://news.google.com/rss/articles/CBMiggFBVV95cUxN?oc=5",
+                    source_url = "https://www.politico.com",
+                ),
+            entryGuid = "guid-1",
+            feed = ParsedFeed(title = "Feed", items = emptyList()),
+        )
+
+        assertEquals("politico.com", feedItem.sourceHost)
+    }
 }

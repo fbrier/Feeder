@@ -9,7 +9,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -28,6 +27,13 @@ class TestMigrationFrom43To44 {
 
     @Test
     fun migrate() {
+        val links =
+            listOf(
+                "'https://www.politico.com/news/2026/12/03/story'",
+                "'https://example.org/b'",
+                "'https://news.google.com/rss/articles/CBMiggFBVV95cUxN?oc=5'",
+                "null",
+            )
         @Suppress("SimpleRedundantLet")
         testHelper.createDatabase(dbName, FROM_VERSION).let { oldDB ->
             oldDB.execSQL(
@@ -36,18 +42,15 @@ class TestMigrationFrom43To44 {
                 VALUES(1, 'feed', 'http://url', '', '', 0, null, 0, 666, 0, '', 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0)
                 """.trimIndent(),
             )
-            oldDB.execSQL(
-                """
-                INSERT INTO feed_items(id, guid, title, plain_title, plain_snippet, notified, feed_id, first_synced_time, primary_sort_time, unread, image_from_body, pinned, bookmarked, fulltext_downloaded, word_count, word_count_full)
-                VALUES(2, 'guid2', 'title', 'title', 'snippet', 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0)
-                """.trimIndent(),
-            )
-            oldDB.execSQL(
-                """
-                INSERT INTO feed_items(id, guid, title, plain_title, plain_snippet, notified, feed_id, first_synced_time, primary_sort_time, unread, image_from_body, pinned, bookmarked, fulltext_downloaded, word_count, word_count_full, primary_item_id)
-                VALUES(1, 'guid1', 'title', 'title', 'snippet', 0, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 2)
-                """.trimIndent(),
-            )
+            links.forEachIndexed { index, link ->
+                val id = index + 1
+                oldDB.execSQL(
+                    """
+                    INSERT INTO feed_items(id, guid, title, plain_title, plain_snippet, link, notified, feed_id, first_synced_time, primary_sort_time, unread, image_from_body, pinned, bookmarked, fulltext_downloaded, word_count, word_count_full)
+                    VALUES($id, 'guid$id', 'title', 'title', 'snippet', $link, 0, 1, 0, $id, 1, 0, 0, 0, 0, 0, 0)
+                    """.trimIndent(),
+                )
+            }
         }
         val db =
             testHelper.runMigrationsAndValidate(
@@ -57,14 +60,16 @@ class TestMigrationFrom43To44 {
                 MIGRATION_43_44,
             )
 
-        db.query("SELECT coverage_article_ids, primary_item_id FROM feed_items WHERE id = 1").use {
-            assertTrue(it.moveToFirst())
-            assertTrue(it.isNull(0), "Items stored before the upgrade have no coverage list")
-            assertEquals(2, it.getLong(1))
-        }
-        db.query("SELECT id FROM feed_items").use {
-            assertEquals(2, it.count)
-        }
+        val hosts =
+            db.query("SELECT source_host FROM feed_items ORDER BY id").use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(if (cursor.isNull(0)) null else cursor.getString(0))
+                    }
+                }
+            }
+        // A Google News item gets its publisher on its feed's next sync
+        assertEquals(listOf("politico.com", "example.org", null, null), hosts)
     }
 
     companion object {

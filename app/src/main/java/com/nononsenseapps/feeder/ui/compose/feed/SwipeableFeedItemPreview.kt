@@ -84,6 +84,7 @@ fun SwipeableFeedItemPreview(
     onMarkBelowAsRead: () -> Unit,
     onToggleBookmark: () -> Unit,
     onShareItem: () -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     onItemClick: () -> Unit,
     onOpenFeedItemInReader: () -> Unit,
     onOpenFeedItemInCustomTab: () -> Unit,
@@ -147,6 +148,13 @@ fun SwipeableFeedItemPreview(
     val markAboveAsReadLabel = stringResource(R.string.mark_items_above_as_read)
     val markBelowAsReadLabel = stringResource(R.string.mark_items_below_as_read)
     val shareLabel = stringResource(R.string.share)
+    val ignoreSourceAction =
+        item.sourceHost?.let { host ->
+            CustomAccessibilityAction(stringResource(R.string.ignore_source, host)) {
+                onIgnoreSource(host)
+                true
+            }
+        }
 
     val unreadLabel = stringResource(R.string.unread_adjective)
     val alreadyReadLabel = stringResource(R.string.read_adjective)
@@ -180,7 +188,7 @@ fun SwipeableFeedItemPreview(
                 ).safeSemantics {
                     stateDescription = readStatusLabel
                     customActions =
-                        listOf(
+                        listOfNotNull(
                             CustomAccessibilityAction(toggleReadStatusLabel) {
                                 coroutineScope.launch {
                                     onSwipe(item.unread)
@@ -220,6 +228,7 @@ fun SwipeableFeedItemPreview(
                                 onShareItem()
                                 true
                             },
+                            ignoreSourceAction,
                         )
                 },
     ) {
@@ -285,6 +294,7 @@ fun SwipeableFeedItemPreview(
                     onMarkAboveAsRead = onMarkAboveAsRead,
                     onMarkBelowAsRead = onMarkBelowAsRead,
                     onShareItem = onShareItem,
+                    onIgnoreSource = onIgnoreSource,
                     onToggleBookmark = onToggleBookmark,
                     dropDownMenuExpanded = dropDownMenuExpanded,
                     onDismissDropdown = { dropDownMenuExpanded = false },
@@ -333,6 +343,7 @@ fun SwipeableFeedItemPreview(
                             FeedItemEvent.MarkAboveAsRead -> onMarkAboveAsRead()
                             FeedItemEvent.MarkBelowAsRead -> onMarkBelowAsRead()
                             FeedItemEvent.ShareItem -> onShareItem()
+                            is FeedItemEvent.IgnoreSource -> onIgnoreSource(event.host)
                             FeedItemEvent.ToggleBookmarked -> onToggleBookmark()
                         }
                     },
@@ -349,6 +360,7 @@ fun SwipeableFeedItemPreview(
                     onMarkAboveAsRead = onMarkAboveAsRead,
                     onMarkBelowAsRead = onMarkBelowAsRead,
                     onShareItem = onShareItem,
+                    onIgnoreSource = onIgnoreSource,
                     onToggleBookmark = onToggleBookmark,
                     dropDownMenuExpanded = dropDownMenuExpanded,
                     onDismissDropdown = { dropDownMenuExpanded = false },
@@ -381,6 +393,7 @@ fun SwipeableFeedItemPreview(
                     onMarkAboveAsRead = onMarkAboveAsRead,
                     onMarkBelowAsRead = onMarkBelowAsRead,
                     onShareItem = onShareItem,
+                    onIgnoreSource = onIgnoreSource,
                     onToggleBookmark = onToggleBookmark,
                     dropDownMenuExpanded = dropDownMenuExpanded,
                     onDismissDropdown = { dropDownMenuExpanded = false },

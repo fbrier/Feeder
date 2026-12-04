@@ -1,5 +1,6 @@
 package com.nononsenseapps.feeder.model
 
+import com.nononsenseapps.feeder.db.room.GroupMember
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
 import com.nononsenseapps.feeder.model.WireStoryGrouping.articleId
 import com.nononsenseapps.feeder.model.WireStoryGrouping.coverageArticleIds
@@ -394,6 +395,47 @@ class WireStoryGroupingTest {
             .orEmpty()
             .split(' ')
             .contains(articleId(link))
+
+    @Test
+    fun hiddenPrimaryHandsItsStoryToTheFirstVisibleCopy() {
+        val cases =
+            listOf(
+                // Two visible copies: the lower id is promoted, the others follow it
+                listOf(member(1, blocked = true), member(2, primary = 1), member(3, primary = 1)) to
+                    listOf(2L to null, 1L to 2L, 3L to 2L),
+                // A hidden copy moves too, so the group stays one group
+                listOf(member(1, blocked = true), member(4, primary = 1), member(2, primary = 1, blocked = true)) to
+                    listOf(4L to null, 1L to 4L, 2L to 4L),
+                // One visible copy
+                listOf(member(1, blocked = true), member(2, primary = 1)) to
+                    listOf(2L to null, 1L to 2L),
+                // Every copy hidden: the story stays hidden as it is
+                listOf(member(1, blocked = true), member(2, primary = 1, blocked = true)) to
+                    emptyList(),
+                // Visible primary: nothing moves, even when a copy is hidden
+                listOf(member(1), member(2, primary = 1, blocked = true), member(3, primary = 1)) to
+                    emptyList(),
+                // Two groups, only the one with a hidden primary moves
+                listOf(
+                    member(1, blocked = true),
+                    member(3, primary = 1),
+                    member(5),
+                    member(6, primary = 5),
+                    member(10, blocked = true),
+                    member(12, primary = 10),
+                    member(11, primary = 10),
+                ) to listOf(3L to null, 1L to 3L, 11L to null, 10L to 11L, 12L to 11L),
+            )
+        for ((members, expected) in cases) {
+            assertEquals(expected, WireStoryGrouping.promotions(members).toList(), "members=$members")
+        }
+    }
+
+    private fun member(
+        id: Long,
+        primary: Long? = null,
+        blocked: Boolean = false,
+    ) = GroupMember(id = id, primaryItemId = primary, blocked = blocked)
 
     /**
      * A Google News item as Feeder stores it: the description is the headline

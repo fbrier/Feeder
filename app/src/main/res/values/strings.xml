@@ -66,6 +66,11 @@
   <string name="new_based_on_this">New based on this</string>
   <string name="indicator_for_mark_as_read">Indicator for mark as read</string>
   <string name="share">Share</string>
+  <string name="ignore_source">Ignore %1$s</string>
+  <string name="ignored_source">Ignored %1$s</string>
+  <string name="undo">Undo</string>
+  <string name="failed_to_ignore_source">Couldn\'t ignore %1$s</string>
+  <string name="failed_to_unignore_source">Couldn\'t bring back %1$s</string>
   <string name="no_such_feed">No such feed could be found. Try using HTTPS maybe?</string>
   <string name="nothing_to_display">Nothing to display!</string>
   <string name="title_activity_settings">Settings</string>
