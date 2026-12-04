@@ -10,6 +10,7 @@ import com.nononsenseapps.feeder.R
 import com.nononsenseapps.feeder.background.schedulePeriodicRssSync
 import com.nononsenseapps.feeder.db.room.BlocklistDao
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.IgnoredSiteWithCount
 import com.nononsenseapps.feeder.ui.compose.feedarticle.FeedListFilter
 import com.nononsenseapps.feeder.ui.compose.settings.FontSelection
 import com.nononsenseapps.feeder.ui.compose.settings.getFontSelectionFromPath
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import org.kodein.di.DI
@@ -511,6 +513,10 @@ class SettingsStore(
     suspend fun removeIgnoredSite(host: String) {
         blocklistDao.deleteIgnoredSite(host)
     }
+
+    /** Re-read on every write to feed_items, such as during a sync, so only changes are passed on. */
+    val ignoredSites: Flow<List<IgnoredSiteWithCount>>
+        get() = blocklistDao.getIgnoredSitesWithHiddenCount().distinctUntilChanged()
 
     private val _applyBlocklistToSummaries =
         MutableStateFlow(

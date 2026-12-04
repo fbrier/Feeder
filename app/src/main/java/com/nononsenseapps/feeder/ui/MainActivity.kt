@@ -31,6 +31,7 @@ import com.nononsenseapps.feeder.ui.compose.navigation.AddFeedDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.ArticleDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.EditFeedDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.FeedDestination
+import com.nononsenseapps.feeder.ui.compose.navigation.IgnoredSitesDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.SearchFeedDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.SettingsDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.SyncScreenDestination
@@ -175,6 +176,7 @@ class MainActivity : DIAwareComponentActivity() {
             SyncScreenDestination.register(this, navController, navDrawerListState, mainActivityViewModel)
             // Add Fonts
             TextSettingsDestination.register(this, navController, navDrawerListState, mainActivityViewModel)
+            IgnoredSitesDestination.register(this, navController, navDrawerListState, mainActivityViewModel)
         }
 
         DisposableEffect(navController) {

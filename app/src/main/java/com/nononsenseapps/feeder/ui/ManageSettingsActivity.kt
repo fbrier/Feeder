@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.nononsenseapps.feeder.base.DIAwareComponentActivity
 import com.nononsenseapps.feeder.base.diAwareViewModel
+import com.nononsenseapps.feeder.ui.compose.navigation.IgnoredSitesDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.SyncScreenDestination
 import com.nononsenseapps.feeder.ui.compose.navigation.TextSettingsDestination
 import com.nononsenseapps.feeder.ui.compose.settings.SettingsScreen
@@ -43,6 +44,17 @@ class ManageSettingsActivity : DIAwareComponentActivity() {
                             Intent(
                                 Intent.ACTION_VIEW,
                                 Uri.parse(TextSettingsDestination.deepLinks.first().uriPattern),
+                                this,
+                                MainActivity::class.java,
+                            ),
+                        )
+                        finish()
+                    },
+                    onNavigateToIgnoredSitesScreen = {
+                        startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(IgnoredSitesDestination.deepLinks.first().uriPattern),
                                 this,
                                 MainActivity::class.java,
                             ),

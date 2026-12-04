@@ -21,6 +21,7 @@ import com.nononsenseapps.feeder.db.room.FeedTitle
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.IgnoredSiteWithCount
 import com.nononsenseapps.feeder.db.room.RemoteFeed
 import com.nononsenseapps.feeder.db.room.SyncDevice
 import com.nononsenseapps.feeder.db.room.SyncRemote
@@ -253,6 +254,9 @@ class Repository(
         settingsStore.addIgnoredSite(host)
         feedItemStore.refreshBlockStatusForHost(host)
     }
+
+    /** The ignored sites, newest first, each with how many of its articles are hidden. */
+    val ignoredSites: Flow<List<IgnoredSiteWithCount>> = settingsStore.ignoredSites
 
     /** Brings back the articles from [host] that only ignoring it hid. */
     suspend fun unignoreSite(host: String) {
