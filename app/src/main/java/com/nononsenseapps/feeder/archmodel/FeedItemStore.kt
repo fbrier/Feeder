@@ -15,8 +15,7 @@ import com.nononsenseapps.feeder.db.room.FeedItemCursor
 import com.nononsenseapps.feeder.db.room.FeedItemDao
 import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.FEED_ITEM_LIST_SORT_ORDER_ASC
 import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.FEED_ITEM_LIST_SORT_ORDER_DESC
-import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS
-import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY_IN_TAG
+import com.nononsenseapps.feeder.db.room.FeedItemDao.Companion.NOT_HIDDEN_BY_PRIMARY
 import com.nononsenseapps.feeder.db.room.FeedItemIdWithLink
 import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
@@ -66,6 +65,18 @@ class FeedItemStore(
         blockTime: Instant,
     ) {
         blocklistDao.setItemBlockStatusForNewInFeed(feedId, blockTime, settingsStore.applyBlocklistToSummaries.value, settingsStore.applyBlocklistToLinks.value)
+        dao.promoteCopiesOfHiddenPrimaries()
+    }
+
+    /** Hides or shows again the articles from [host], after it was ignored or no longer is. */
+    suspend fun refreshBlockStatusForHost(host: String) {
+        blocklistDao.setItemBlockStatusForHost(
+            host = host,
+            blockTime = Instant.now(clock),
+            applyToSummaries = settingsStore.applyBlocklistToSummaries.value,
+            applyToLinks = settingsStore.applyBlocklistToLinks.value,
+        )
+        dao.promoteCopiesOfHiddenPrimaries()
     }
 
     /**
@@ -206,19 +217,19 @@ class FeedItemStore(
 
         // Always blocklist
         append("block_time is null\n")
-        // Wire-story duplicates are hidden where their primary is listed. Search
+        // A wire-story duplicate is hidden while its primary is shown, in every
+        // list: the story shows once, as the primary in its own feed. Search
         // hides a duplicate only when its primary also matches the search, so a
-        // story found only through one copy still shows. A single feed never
-        // holds its own cross-feed duplicate, and saved articles show every copy.
+        // story found only through one copy still shows. Saved articles show
+        // every copy.
         when {
             search.isNotEmpty() -> {
                 append("AND NOT EXISTS (SELECT 1 FROM feed_items p WHERE p.id = feed_items.primary_item_id AND p.block_time IS NULL AND ")
                 appendSearchMatch("p", searchLike, args)
                 append(")\n")
             }
-            onlySavedArticles || feedId > ID_UNSET -> {}
-            tag.isNotEmpty() -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_TAG\n")
-            else -> append("AND $NOT_HIDDEN_BY_PRIMARY_IN_ALL_FEEDS\n")
+            onlySavedArticles -> {}
+            else -> append("AND $NOT_HIDDEN_BY_PRIMARY\n")
         }
         // List filter
         if (!onlySavedArticles) {
@@ -485,6 +496,7 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         primarySortTime = primarySortTime,
         wordCount = bestWordCount,
         duplicateCount = duplicateCount,
+        sourceHost = sourceHost,
     )
 
 internal fun ZonedDateTime?.formatForFeed(

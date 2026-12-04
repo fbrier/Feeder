@@ -10,6 +10,7 @@ import com.nononsenseapps.feeder.db.room.FeedItemWithFeed
 import com.nononsenseapps.feeder.db.room.GroupingCandidate
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
+import com.nononsenseapps.feeder.db.room.ID_UNSET
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -273,6 +274,23 @@ class FeedItemStoreTest : DIAware {
                 query.boundArgs(),
                 "Search for $search",
             )
+        }
+    }
+
+    @Test
+    fun everyListButSavedHidesCopiesWhosePrimaryIsShownWhereverItIs() {
+        for ((feedId, tag) in listOf(5L to "", ID_UNSET to "news", ID_ALL_FEEDS to "")) {
+            val query =
+                store.feedItemsQuery(
+                    feedId = feedId,
+                    tag = tag,
+                    minReadTime = Instant.EPOCH,
+                    newestFirst = true,
+                    filter = PrefsFeedListFilter(saved = false, recentlyRead = true, read = true),
+                    search = "",
+                )
+
+            assertTrue("AND ${FeedItemDao.NOT_HIDDEN_BY_PRIMARY}\n" in query.sql, "feedId=$feedId tag=$tag: ${query.sql}")
         }
     }
 

@@ -21,6 +21,7 @@ import com.nononsenseapps.feeder.db.room.FeedTitle
 import com.nononsenseapps.feeder.db.room.ID_ALL_FEEDS
 import com.nononsenseapps.feeder.db.room.ID_SAVED_ARTICLES
 import com.nononsenseapps.feeder.db.room.ID_UNSET
+import com.nononsenseapps.feeder.db.room.IgnoredSiteWithCount
 import com.nononsenseapps.feeder.db.room.RemoteFeed
 import com.nononsenseapps.feeder.db.room.SyncDevice
 import com.nononsenseapps.feeder.db.room.SyncRemote
@@ -246,6 +247,21 @@ class Repository(
     fun setApplyBlocklistToLinks(value: Boolean) {
         settingsStore.setApplyBlocklistToLinks(value)
         runOnceBlocklistUpdate(di)
+    }
+
+    /** Hides every current and future article from [host], in every feed. Nothing is deleted. */
+    suspend fun ignoreSite(host: String) {
+        settingsStore.addIgnoredSite(host)
+        feedItemStore.refreshBlockStatusForHost(host)
+    }
+
+    /** The ignored sites, newest first, each with how many of its articles are hidden. */
+    val ignoredSites: Flow<List<IgnoredSiteWithCount>> = settingsStore.ignoredSites
+
+    /** Brings back the articles from [host] that only ignoring it hid. */
+    suspend fun unignoreSite(host: String) {
+        settingsStore.removeIgnoredSite(host)
+        feedItemStore.refreshBlockStatusForHost(host)
     }
 
     suspend fun setBlockStatusForNewInFeed(
@@ -1020,6 +1036,7 @@ data class Article(
     val wordCountFull: Int = item?.wordCountFull ?: 0
     val image: ThumbnailImage? = item?.thumbnailImage
     val isUnread: Boolean = item?.readTime == null
+    val sourceHost: String? = item?.sourceHost
 }
 
 enum class TextToDisplay {

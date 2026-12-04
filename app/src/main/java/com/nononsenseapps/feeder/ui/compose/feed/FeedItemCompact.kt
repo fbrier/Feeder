@@ -56,6 +56,7 @@ fun FeedItemCompact(
     onMarkAboveAsRead: () -> Unit,
     onMarkBelowAsRead: () -> Unit,
     onShareItem: () -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     onToggleBookmark: () -> Unit,
     dropDownMenuExpanded: Boolean,
     onDismissDropdown: () -> Unit,
@@ -84,6 +85,7 @@ fun FeedItemCompact(
                 onMarkAboveAsRead = onMarkAboveAsRead,
                 onMarkBelowAsRead = onMarkBelowAsRead,
                 onShareItem = onShareItem,
+                onIgnoreSource = onIgnoreSource,
                 onToggleBookmark = onToggleBookmark,
                 dropDownMenuExpanded = dropDownMenuExpanded,
                 onDismissDropdown = onDismissDropdown,
@@ -175,6 +177,8 @@ data class FeedListItem(
     val rawPubDate: ZonedDateTime?,
     val wordCount: Int,
     val duplicateCount: Int = 0,
+    // The site "Ignore this source" ignores, if known
+    val sourceHost: String? = null,
 ) {
     val cursor: FeedItemCursor
         get() =
@@ -225,6 +229,7 @@ private fun PreviewRead() {
             onMarkAboveAsRead = {},
             onMarkBelowAsRead = {},
             onShareItem = {},
+            onIgnoreSource = {},
             onToggleBookmark = {},
             dropDownMenuExpanded = false,
             onDismissDropdown = {},
@@ -267,6 +272,7 @@ private fun PreviewUnread() {
             onMarkAboveAsRead = {},
             onMarkBelowAsRead = {},
             onShareItem = {},
+            onIgnoreSource = {},
             onToggleBookmark = {},
             dropDownMenuExpanded = false,
             onDismissDropdown = {},
@@ -311,6 +317,7 @@ private fun PreviewWithImage() {
                 onMarkAboveAsRead = {},
                 onMarkBelowAsRead = {},
                 onShareItem = {},
+                onIgnoreSource = {},
                 onToggleBookmark = {},
                 dropDownMenuExpanded = false,
                 onDismissDropdown = {},

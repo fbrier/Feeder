@@ -88,6 +88,7 @@ class MoreSourcesBadgeTest {
                     onMarkBelowAsRead = {},
                     onToggleBookmark = {},
                     onShareItem = {},
+                    onIgnoreSource = {},
                     onItemClick = {},
                     onOpenFeedItemInReader = {},
                     onOpenFeedItemInCustomTab = {},

@@ -26,6 +26,7 @@ import com.nononsenseapps.feeder.db.COL_PRIMARYSORTTIME
 import com.nononsenseapps.feeder.db.COL_PRIMARY_ITEM_ID
 import com.nononsenseapps.feeder.db.COL_PUBDATE
 import com.nononsenseapps.feeder.db.COL_READ_TIME
+import com.nononsenseapps.feeder.db.COL_SOURCE_HOST
 import com.nononsenseapps.feeder.db.COL_TITLE
 import com.nononsenseapps.feeder.db.COL_WORD_COUNT
 import com.nononsenseapps.feeder.db.COL_WORD_COUNT_FULL
@@ -36,6 +37,7 @@ import com.nononsenseapps.feeder.model.ThumbnailImage
 import com.nononsenseapps.feeder.model.ThumbnailImagePolicy
 import com.nononsenseapps.feeder.model.host
 import com.nononsenseapps.feeder.model.html.HtmlLinearizer
+import com.nononsenseapps.feeder.model.sourceHost
 import com.nononsenseapps.feeder.ui.text.HtmlToPlainTextConverter
 import java.net.URI
 import java.time.Clock
@@ -133,6 +135,8 @@ data class FeedItem
         @ColumnInfo(name = COL_WORD_COUNT_FULL) var wordCountFull: Int = 0,
         @ColumnInfo(name = COL_BLOCK_TIME) var blockTime: Instant? = null,
         @ColumnInfo(name = COL_PRIMARY_ITEM_ID) var primaryItemId: Long? = null,
+        // The site the article comes from, see [sourceHost]. Ignoring a site hides its articles.
+        @ColumnInfo(name = COL_SOURCE_HOST) var sourceHost: String? = null,
     ) : FeedItemForFetching,
         FeedItemCursor {
         constructor() : this(id = ID_UNSET)
@@ -180,6 +184,7 @@ data class FeedItem
 
             this.author = entry.author?.name ?: feed.author?.name
             this.link = entry.url
+            this.sourceHost = sourceHost(link = entry.url, sourceUrl = entry.source_url)
 
             this.pubDate =
                 try {

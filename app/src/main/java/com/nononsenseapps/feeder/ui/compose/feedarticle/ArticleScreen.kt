@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Share
@@ -46,6 +47,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -66,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nononsenseapps.feeder.R
@@ -91,6 +95,7 @@ import com.nononsenseapps.feeder.ui.compose.theme.SensibleTopAppBar
 import com.nononsenseapps.feeder.ui.compose.utils.ImmutableHolder
 import com.nononsenseapps.feeder.ui.compose.utils.ScreenType
 import com.nononsenseapps.feeder.ui.compose.utils.onKeyEventLikeEscape
+import com.nononsenseapps.feeder.ui.compose.utils.rememberIgnoreSource
 import com.nononsenseapps.feeder.util.ActivityLauncher
 import com.nononsenseapps.feeder.util.stripTrackingParameters
 import com.nononsenseapps.feeder.util.unicodeWrap
@@ -162,8 +167,18 @@ fun ArticleScreen(
 
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val onIgnoreSource =
+        rememberIgnoreSource(
+            snackbarHostState = snackbarHostState,
+            ignoreSite = viewModel::ignoreSite,
+            unignoreSite = viewModel::unignoreSite,
+        )
+
     ArticleScreen(
         viewState = viewState,
+        snackbarHostState = snackbarHostState,
+        onIgnoreSource = onIgnoreSource,
         onToggleFullText = viewModel::toggleFullText,
         onMarkAsUnread = viewModel::markAsUnread,
         onShare = {
@@ -252,9 +267,11 @@ fun ArticleScreen(
 @Composable
 fun ArticleScreen(
     viewState: ArticleScreenViewState,
+    snackbarHostState: SnackbarHostState,
     onToggleFullText: () -> Unit,
     onMarkAsUnread: () -> Unit,
     onShare: () -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     onOpenInCustomTab: () -> Unit,
     onFeedTitleClick: () -> Unit,
     onOpenAudioPlayer: (url: String) -> Unit,
@@ -306,6 +323,7 @@ fun ArticleScreen(
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
         contentWindowInsets = WindowInsets.statusBars,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             SensibleTopAppBar(
                 modifier =
@@ -382,6 +400,28 @@ fun ArticleScreen(
                                         Text(stringResource(id = R.string.share))
                                     },
                                 )
+
+                                viewState.sourceHost?.let { host ->
+                                    DropdownMenuItem(
+                                        onClick = {
+                                            onShowToolbarMenu(false)
+                                            onIgnoreSource(host)
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Block,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                stringResource(id = R.string.ignore_source, host),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                    )
+                                }
 
                                 if (viewState.showSummarize) {
                                     DropdownMenuItem(

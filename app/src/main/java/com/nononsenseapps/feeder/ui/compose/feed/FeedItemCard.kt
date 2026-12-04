@@ -80,6 +80,7 @@ fun FeedItemCard(
     onMarkAboveAsRead: () -> Unit,
     onMarkBelowAsRead: () -> Unit,
     onShareItem: () -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     onToggleBookmark: () -> Unit,
     dropDownMenuExpanded: Boolean,
     onDismissDropdown: () -> Unit,
@@ -167,6 +168,7 @@ fun FeedItemCard(
                     onMarkAboveAsRead = onMarkAboveAsRead,
                     onMarkBelowAsRead = onMarkBelowAsRead,
                     onShareItem = onShareItem,
+                    onIgnoreSource = onIgnoreSource,
                     onToggleBookmark = onToggleBookmark,
                     dropDownMenuExpanded = dropDownMenuExpanded,
                     onDismissDropdown = onDismissDropdown,
@@ -188,6 +190,7 @@ fun RowScope.FeedItemText(
     onMarkAboveAsRead: () -> Unit,
     onMarkBelowAsRead: () -> Unit,
     onShareItem: () -> Unit,
+    onIgnoreSource: (host: String) -> Unit,
     onToggleBookmark: () -> Unit,
     dropDownMenuExpanded: Boolean,
     onDismissDropdown: () -> Unit,
@@ -357,6 +360,21 @@ fun RowScope.FeedItemText(
                         )
                     },
                 )
+                item.sourceHost?.let { host ->
+                    DropdownMenuItem(
+                        onClick = {
+                            onDismissDropdown()
+                            onIgnoreSource(host)
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.ignore_source, host),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
                 // Hidden button for TalkBack
                 DropdownMenuItem(
                     onClick = onDismissDropdown,
@@ -480,6 +498,7 @@ private fun Preview() {
             onMarkAboveAsRead = {},
             onMarkBelowAsRead = {},
             onShareItem = {},
+            onIgnoreSource = {},
             onToggleBookmark = {},
             dropDownMenuExpanded = false,
             onDismissDropdown = {},
@@ -523,6 +542,7 @@ private fun PreviewWithMoreSources() {
                 onMarkAboveAsRead = {},
                 onMarkBelowAsRead = {},
                 onShareItem = {},
+                onIgnoreSource = {},
                 onToggleBookmark = {},
                 dropDownMenuExpanded = false,
                 onDismissDropdown = {},
@@ -567,6 +587,7 @@ private fun PreviewWithImageUnread() {
                 onMarkAboveAsRead = {},
                 onMarkBelowAsRead = {},
                 onShareItem = {},
+                onIgnoreSource = {},
                 onToggleBookmark = {},
                 dropDownMenuExpanded = false,
                 onDismissDropdown = {},
@@ -611,6 +632,7 @@ private fun PreviewWithImageRead() {
                 onMarkAboveAsRead = {},
                 onMarkBelowAsRead = {},
                 onShareItem = {},
+                onIgnoreSource = {},
                 onToggleBookmark = {},
                 dropDownMenuExpanded = false,
                 onDismissDropdown = {},
